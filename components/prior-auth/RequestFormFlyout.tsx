@@ -65,7 +65,7 @@ export function RequestFormFlyout({ open, onClose, children }: RequestFormFlyout
         data-state={open ? "open" : "closed"}
         className={cn(
           "fixed top-16 bottom-0 left-0 md:left-[var(--rail-w,76px)] z-[25]",
-          "w-full md:w-[520px] flex flex-col bg-card border-r border-border outline-none",
+          "w-full md:w-[640px] flex flex-col bg-card border-r border-border outline-none",
           "shadow-[22px_0_50px_-26px_rgba(20,30,60,0.3)]",
           "transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
           open ? "visible translate-x-0" : "invisible -translate-x-full",
