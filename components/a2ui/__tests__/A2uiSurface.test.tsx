@@ -91,7 +91,9 @@ describe('A2uiSurface (prior-auth request form)', () => {
   it('blocks Generate until Guidelines is chosen', () => {
     render(<Harness fields={{ ...FIELDS, guidelines: '' }} onAction={() => {}} />)
     expect(screen.getByRole('button', { name: /Generate Authorization/ })).toBeDisabled()
-    expect(screen.getByRole('alert')).toHaveTextContent(/Choose Medicare or Commercial/)
+    // A quiet hint until the field is touched, not an error.
+    expect(screen.getByText(/Choose Medicare or Commercial/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('Edit in form sends its own action', async () => {

@@ -18,6 +18,7 @@ import {
   Paperclip,
   ArrowDown,
   ClipboardPen,
+  Footprints,
 } from "lucide-react";
 import { IconSend2 } from "@tabler/icons-react";
 import { ChatMessageBubble } from "@/components/ChatMessageBubble";
@@ -53,6 +54,8 @@ interface PriorAuthChatPanelProps {
    * note. `afterIndex` is how many messages precede the turn.
    */
   extraTurns?: { key: string; afterIndex: number; node: React.ReactNode }[];
+  /** Start the guided walkthrough (the request, step by step, in the chat). */
+  onStartGuide?: () => void;
 }
 
 export function PriorAuthChatPanel({
@@ -68,6 +71,7 @@ export function PriorAuthChatPanel({
   onSaveQuery,
   onNoteQuery,
   extraTurns = [],
+  onStartGuide,
 }: PriorAuthChatPanelProps) {
   const turnsAfter = (n: number) =>
     extraTurns
@@ -227,18 +231,35 @@ export function PriorAuthChatPanel({
                   Let&apos;s check your prior authorization readiness
                 </h2>
                 <p className="text-sm text-muted-foreground max-w-sm mb-4">
-                  Open the request form from the sidebar and click
-                  &quot;Generate Authorization&quot; for a full coverage and
-                  documentation review — or ask a quick question to get started.
+                  I can walk you through the request step by step right here,
+                  you can open the full form from the sidebar, or paste a
+                  clinical note and I&apos;ll fill the form in for you.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setFormFlyoutOpen(true)}
-                  className="mb-5 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-blue-700 transition-colors"
-                >
-                  <ClipboardPen size={16} strokeWidth={1.7} aria-hidden="true" />
-                  Open request form
-                </button>
+                <div className="mb-5 flex flex-wrap items-center justify-center gap-2">
+                  {onStartGuide && (
+                    <button
+                      type="button"
+                      onClick={onStartGuide}
+                      className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-blue-700 transition-colors"
+                    >
+                      <Footprints size={16} strokeWidth={1.7} aria-hidden="true" />
+                      Guide me through a request
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFormFlyoutOpen(true)}
+                    className={cn(
+                      "inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold transition-colors",
+                      onStartGuide
+                        ? "border border-border bg-card text-foreground-soft hover:bg-accent"
+                        : "bg-primary text-primary-foreground hover:bg-blue-700",
+                    )}
+                  >
+                    <ClipboardPen size={16} strokeWidth={1.7} aria-hidden="true" />
+                    Open request form
+                  </button>
+                </div>
                 <div className="flex flex-col gap-2 w-full max-w-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-faint">
                     Try asking

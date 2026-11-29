@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useId } from "react";
+import React, { useCallback, useId, useState } from "react";
 import Select from "react-select";
 import CreatableSelect from "react-select/creatable";
-import { Send } from "lucide-react";
+import { ArrowRight, Send } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button as UiButton } from "@/components/ui/button";
@@ -55,6 +55,8 @@ const MAX_DEPTH = 24;
 interface RenderCtx extends A2uiSurfaceProps {
   blocking: Map<string, string[]>;
   hasBlocking: boolean;
+  /** Components the user has changed; their failed checks show as errors. */
+  touched: Set<string>;
 }
 
 export function A2uiSurface(props: A2uiSurfaceProps) {
@@ -63,7 +65,27 @@ export function A2uiSurface(props: A2uiSurfaceProps) {
   for (const { componentId, message } of checks) {
     blocking.set(componentId, [...(blocking.get(componentId) ?? []), message]);
   }
-  const ctx: RenderCtx = { ...props, blocking, hasBlocking: checks.length > 0 };
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
+  const { onDataChange } = props;
+  // Inputs report through here, so a field's check reads as a hint until the
+  // user has actually touched it.
+  const trackedChange = useCallback(
+    (pointer: string, value: unknown) => {
+      const id = Object.values(props.surface.components).find(
+        (c) => isPathBinding(c.value) && c.value["@path"] === pointer,
+      )?.id;
+      if (id) setTouched((t) => (t.has(id) ? t : new Set(t).add(id)));
+      onDataChange(pointer, value);
+    },
+    [onDataChange, props.surface.components],
+  );
+  const ctx: RenderCtx = {
+    ...props,
+    onDataChange: trackedChange,
+    blocking,
+    hasBlocking: checks.length > 0,
+    touched,
+  };
   return (
     <div
       data-a2ui-surface={props.surface.surfaceId}
@@ -123,10 +145,13 @@ function Label({ node, ctx }: { node: ComponentNode; ctx: RenderCtx }) {
 function CheckMessages({ node, ctx }: { node: ComponentNode; ctx: RenderCtx }) {
   const msgs = ctx.blocking.get(node.id);
   if (!msgs?.length || ctx.readOnly) return null;
-  return (
+  // Untouched: a quiet hint for why the button waits. Touched: an error.
+  return ctx.touched.has(node.id) ? (
     <p className="text-xs text-destructive mt-1" role="alert">
       {msgs[0]}
     </p>
+  ) : (
+    <p className="text-xs text-faint mt-1">{msgs[0]}</p>
   );
 }
 
@@ -301,6 +326,7 @@ const Button: Impl = ({ node, ctx }) => {
   const labelNode = typeof node.child === "string" ? ctx.surface.components[node.child] : undefined;
   const label = labelNode ? evaluateString(labelNode.text, ctx.surface.dataModel) : "";
   const primary = node.variant === "primary";
+  const icon = node["@metadata"]?.icon;
   // A primary action submits the form, so it waits for the checks to pass.
   const disabled = ctx.readOnly || (primary && ctx.hasBlocking);
   const press = () => {
@@ -312,11 +338,12 @@ const Button: Impl = ({ node, ctx }) => {
       type="button"
       onClick={press}
       disabled={disabled}
-      className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg"
+      className="w-full h-11 px-5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg"
     >
       <span className="flex items-center gap-2">
-        <Send size={18} strokeWidth={1} />
+        {icon === "send" && <Send size={18} strokeWidth={1} />}
         {label}
+        {icon === "next" && <ArrowRight size={16} strokeWidth={1.7} />}
       </span>
     </UiButton>
   ) : (

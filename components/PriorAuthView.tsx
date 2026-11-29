@@ -21,7 +21,17 @@ import { ncdOptions } from "@/data/ncdOptions";
 import { applyMessages, type Surfaces } from "@/lib/a2ui/surface";
 import { setAt } from "@/lib/a2ui/pointer";
 import { SUPPORTED_CATALOG_IDS, type OptionSource } from "@/lib/a2ui/catalog";
-import { ACTIONS, REQUEST_FIELD_ORDER, fieldsFromContext } from "@/lib/a2ui/priorAuthForm";
+import {
+  ACTIONS,
+  GUIDED_STEPS,
+  REQUEST_FIELD_ORDER,
+  REVIEW_INTRO,
+  buildRequestFormMessages,
+  fieldsFromContext,
+  guidedStepMessages,
+  partialFieldsFromContext,
+} from "@/lib/a2ui/priorAuthForm";
+import { wantsGuidedRequest } from "@/lib/a2ui/guideIntent";
 import type { ActionMessage } from "@/lib/a2ui/protocol";
 import { looksLikeClinicalNote } from "@/lib/a2ui/looksLikeClinicalNote";
 import type { QueryFields } from "@/lib/priorAuth/serializeQuery";
@@ -370,7 +380,9 @@ export function PriorAuthView({
   /** Copy a request into the sidebar form, so it shows the same values. */
   const prefillForm = useCallback(
     (fields: Partial<QueryFields>) => {
-      for (const f of REQUEST_FIELD_ORDER) updateFormField(f, fields[f] ?? "");
+      for (const f of REQUEST_FIELD_ORDER) {
+        if (f in fields) updateFormField(f, fields[f] ?? "");
+      }
     },
     [updateFormField],
   );
@@ -393,7 +405,7 @@ export function PriorAuthView({
       setActiveFormTab("chat");
 
       const id = `a2ui-${Date.now().toString(36)}`;
-      setA2uiTurns((t) => [...t, { id, note: text, afterIndex: chat.messages.length, status: "loading" }]);
+      setA2uiTurns((t) => [...t, { id, kind: "note", note: text, afterIndex: chat.messages.length, status: "loading" }]);
       const update = (patch: Partial<A2uiTurn>) =>
         setA2uiTurns((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
       const drop = () => setA2uiTurns((t) => t.filter((x) => x.id !== id));
@@ -446,10 +458,42 @@ export function PriorAuthView({
     [chat.messages.length, prefillForm, sendChatMessage, setActiveFormTab, setChatInput],
   );
 
+  /** Add one A2UI turn (a guided step or the review) built from messages. */
+  const pushSurfaceTurn = useCallback(
+    (turn: Omit<A2uiTurn, "id" | "afterIndex" | "status" | "surfaceId">, build: (surfaceId: string) => unknown[]) => {
+      const id = `a2ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const surfaceId = `${turn.kind}-${id}`;
+      setA2uiSurfaces((all) => applyMessages(all, build(surfaceId), SUPPORTED_CATALOG_IDS));
+      setA2uiTurns((t) => [...t, { ...turn, id, surfaceId, afterIndex: chat.messages.length, status: "ready" }]);
+    },
+    [chat.messages.length],
+  );
+
+  /**
+   * Walk the user through the request in the chat, one step at a time, in the
+   * sidebar form's order (Guidelines | State, Pre-Auth Request | CPT/HCPCS,
+   * Diagnosis, Patient history, Relevant history), then show the whole request
+   * for review. Each step is an A2UI surface built from the same field
+   * components as the form, seeded with anything already filled in.
+   */
+  const startGuide = useCallback(
+    (userText?: string) => {
+      setActiveFormTab("chat");
+      setFormFlyoutOpen(false);
+      pushSurfaceTurn({ kind: "guide", step: 0, userText }, (sid) => guidedStepMessages(0, formFields, sid));
+    },
+    [formFields, pushSurfaceTurn, setActiveFormTab, setFormFlyoutOpen],
+  );
+
   const handleChatInputSubmit = useCallback(async (e?: FormEvent) => {
     e?.preventDefault();
     const raw = chatInput.trim();
     if (!raw || chat.isLoading || intermediateStepsLoading) return;
+    if (wantsGuidedRequest(raw)) {
+      setChatInput("");
+      startGuide(raw);
+      return;
+    }
     if (looksLikeClinicalNote(raw)) {
       await handleTypedNote(raw);
       return;
@@ -457,7 +501,7 @@ export function PriorAuthView({
     const message = deidentify(raw);
     setChatInput("");
     await sendChatMessage(message);
-  }, [chatInput, chat.isLoading, intermediateStepsLoading, handleTypedNote, sendChatMessage, setChatInput]);
+  }, [chatInput, chat.isLoading, intermediateStepsLoading, handleTypedNote, sendChatMessage, setChatInput, startGuide]);
 
   /** Screen a request built from fields (the A2UI form's Generate). */
   const generateFromFields = useCallback(
@@ -510,6 +554,24 @@ export function PriorAuthView({
   const handleA2uiAction = useCallback(
     (turnId: string, message: ActionMessage) => {
       const { name, context } = message.action;
+      const turn = a2uiTurns.find((t) => t.id === turnId);
+
+      if (name === ACTIONS.guideNext && turn?.kind === "guide") {
+        // Keep the answers, lock this step, and ask the next question -- or,
+        // after the last one, show the whole request for review.
+        const answers = partialFieldsFromContext(context);
+        prefillForm(answers);
+        const sofar = { ...formFields, ...answers };
+        setA2uiTurns((t) => t.map((x) => (x.id === turnId ? { ...x, status: "submitted" } : x)));
+        const next = (turn.step ?? 0) + 1;
+        if (next < GUIDED_STEPS.length) {
+          pushSurfaceTurn({ kind: "guide", step: next }, (sid) => guidedStepMessages(next, sofar, sid));
+        } else {
+          pushSurfaceTurn({ kind: "review" }, (sid) => buildRequestFormMessages(sofar, sid, REVIEW_INTRO));
+        }
+        return;
+      }
+
       const fields = fieldsFromContext(context);
       prefillForm(fields);
       if (name === ACTIONS.openInForm) {
@@ -521,12 +583,11 @@ export function PriorAuthView({
           toast.info("Wait for the current request to finish.");
           return;
         }
-        const turn = a2uiTurns.find((t) => t.id === turnId);
         setA2uiTurns((t) => t.map((x) => (x.id === turnId ? { ...x, status: "submitted" } : x)));
         void generateFromFields(fields, turn?.receipt);
       }
     },
-    [a2uiTurns, chat.isLoading, intermediateStepsLoading, generateFromFields, prefillForm, setFormFlyoutOpen],
+    [a2uiTurns, chat.isLoading, intermediateStepsLoading, formFields, generateFromFields, prefillForm, pushSurfaceTurn, setFormFlyoutOpen],
   );
 
   const cancelRestore = useCallback(() => {
@@ -740,6 +801,7 @@ export function PriorAuthView({
                 saved={alreadySaved}
                 onSaveQuery={handleSaveQuery}
                 onNoteQuery={handleNoteQuery}
+                onStartGuide={() => startGuide()}
                 extraTurns={a2uiTurns.map((turn) => ({
                   key: turn.id,
                   afterIndex: turn.afterIndex,

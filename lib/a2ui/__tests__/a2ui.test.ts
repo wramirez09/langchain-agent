@@ -178,3 +178,70 @@ describe("looksLikeClinicalNote", () => {
     expect(looksLikeClinicalNote("knee pain")).toBe(false);
   });
 });
+
+import { GUIDED_STEPS, guidedStepMessages, partialFieldsFromContext, REVIEW_INTRO } from "../priorAuthForm";
+import { wantsGuidedRequest } from "../guideIntent";
+
+describe("guided walkthrough", () => {
+  const stepSurface = (i: number, fields = {}) =>
+    applyMessages({}, guidedStepMessages(i, fields, `g${i}`), SUPPORTED_CATALOG_IDS)[`g${i}`];
+
+  it("asks for the fields in the sidebar form's order", () => {
+    expect(GUIDED_STEPS.flatMap((s) => s.fields)).toEqual([...REQUEST_FIELD_ORDER]);
+  });
+
+  it("keeps paired fields side by side, like the form's rows", () => {
+    expect(stepSurface(0).components.step_row.children).toEqual(["guidelines", "state"]);
+    expect(stepSurface(1).components.step_row.children).toEqual(["treatment", "cpt"]);
+    expect(stepSurface(2).components.step_row).toBeUndefined();
+  });
+
+  it("Continue sends only the step's own fields", () => {
+    const s = stepSurface(1, { ...FIELDS });
+    const msg = buildAction(s, s.components.next_btn)!;
+    expect(msg.action.name).toBe(ACTIONS.guideNext);
+    expect(msg.action.context).toEqual({ treatment: FIELDS.treatment, cptCodes: FIELDS.cptCodes });
+  });
+
+  it("seeds each step with what the request already holds", () => {
+    expect(getAt(stepSurface(2, FIELDS).dataModel, "/request/diagnosis")).toBe(FIELDS.diagnosis);
+  });
+
+  it("requires Guidelines on the first step only", () => {
+    expect(failingChecks(stepSurface(0))).toHaveLength(1);
+    expect(failingChecks(stepSurface(0, { guidelines: "Medicare" }))).toHaveLength(0);
+    expect(failingChecks(stepSurface(3))).toHaveLength(0);
+  });
+
+  it("labels the last step's button Review request", () => {
+    const last = stepSurface(GUIDED_STEPS.length - 1);
+    expect(last.components.next_btn_label.text).toBe("Review request");
+    expect(stepSurface(0).components.next_btn_label.text).toBe("Continue");
+  });
+
+  it("ends with the whole form for review", () => {
+    const s = applyMessages({}, buildRequestFormMessages(FIELDS, "r", REVIEW_INTRO), SUPPORTED_CATALOG_IDS).r;
+    expect(s.components.intro.text).toBe(REVIEW_INTRO);
+    expect(s.components.generate_btn).toBeDefined();
+  });
+
+  it("reads a step's partial context without inventing the other fields", () => {
+    expect(partialFieldsFromContext({ diagnosis: "x" })).toEqual({ diagnosis: "x" });
+    expect(partialFieldsFromContext({ guidelines: "Commercial", state: "Texas" })).toEqual({
+      guidelines: "Commercial",
+      state: "",
+    });
+  });
+});
+
+describe("wantsGuidedRequest", () => {
+  it.each(["start a new request", "Help me fill out a prior auth", "guide me", "create a PA request", "New request"])(
+    "starts the walkthrough for %p",
+    (t) => expect(wantsGuidedRequest(t)).toBe(true),
+  );
+  it.each([
+    "Is prior authorization required for a knee arthroscopy?",
+    "What documentation does Medicare require for a lumbar spine MRI?",
+    "knee pain",
+  ])("leaves %p to the assistant", (t) => expect(wantsGuidedRequest(t)).toBe(false));
+});
