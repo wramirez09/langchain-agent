@@ -788,7 +788,10 @@ export function PriorAuthView({
       <div className="flex-1 overflow-hidden">
         {(activeFormTab === "pre-auth" || activeFormTab === "chat" || activeFormTab === "input") && (
           <LayoutGroup>
-            <div className="h-full flex flex-col p-4 md:p-6 overflow-hidden relative">
+            {/* The chat reads best at a comfortable line length, so it sits in a
+                centred column rather than spanning the whole view. Keep
+                max-w in step with the tab bar in PriorAuthTabs. */}
+            <div className="h-full w-full max-w-[960px] mx-auto flex flex-col p-4 md:p-6 overflow-hidden relative">
               <PriorAuthChatPanel
                 messages={chat.messages}
                 sourcesForMessages={sourcesForMessages}

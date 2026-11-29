@@ -32,7 +32,9 @@ export function PriorAuthTabs() {
 
   return (
     <div className="px-4 md:px-6 pt- pb-0 flex-shrink-0">
-      <div className="flex items-center justify-between border-b border-border">
+      {/* Same centred column as the chat (PriorAuthView: 960px less its
+          24px padding each side), so the tabs line up with the panel. */}
+      <div className="mx-auto max-w-[912px] flex items-center justify-between border-b border-border">
         {/* min-w-0 + horizontal scroll: if the narrowest phones can't fit the
             tabs beside Saved, the row scrolls rather than wrapping. */}
         <div className="hide-scrollbar flex min-w-0 overflow-x-auto">
