@@ -505,6 +505,18 @@ body {
   filter: brightness(0) opacity(0.92);
 }
 
+/* Field label icons (request form, Your Request card). Each field carries its
+   own colour in components/prior-auth/fieldIcons.ts, passed in as
+   --field-icon. Midnight keeps those colours; Classic renders every icon in
+   the muted ink so the form stays monochrome. */
+.field-icon {
+  color: var(--field-icon, currentColor);
+}
+
+:root:not(.dark) .field-icon {
+  color: hsl(var(--muted-foreground));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nd-flash {
     animation: none;
