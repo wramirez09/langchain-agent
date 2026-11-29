@@ -7,61 +7,68 @@
 
 
 @layer base {
+  /* ── Theme A — Classic (light), monochrome ───────────────────────────
+     Mirrors the marketing site's Classic theme
+     (wramirez09/note-doctor-marketing, feat/monochrome-light-theme): warm
+     near-black ink on white and warm paper, warm grays for secondary text and
+     lines, and no hue except the small status inks. The `blue` / `primary`
+     token names are kept so components don't change; on Classic they resolve
+     to ink. Palette: ink #141312, ink-2 #2a2825, body #5a5750, faint #9e9b94,
+     line #e2dfd8, tint #f0eeea, paper #f7f6f3. */
   :root {
-    --background: 220 14% 97%;
-    /* #F8F9FB light gray */
+    --background: 45 20% 96.1%; /* paper #f7f6f3 */
     /* Tells the browser which way the page leans, so UA-painted chrome —
        default focus rings, scrollbars, native form controls, autofill —
        matches the theme instead of staying light on navy. */
     color-scheme: light;
 
-    --foreground: 222.2 47.4% 11.2%; /* #0f172a, the app's strongest ink */
+    --foreground: 30 5.3% 7.5%; /* ink #141312 */
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 30 5.3% 7.5%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: black;
+    --popover-foreground: 30 5.3% 7.5%;
 
-    /* Brand accent — the logo color (logo #238DD2 = 204 71% 48%) */
-    --primary: 204 71% 48%;
-    --primary-foreground: 210 40% 98%;
+    /* Primary is ink, so primary buttons are near-black with white labels. */
+    --primary: 30 5.3% 7.5%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 40 16.7% 92.9%; /* tint #f0eeea */
+    --secondary-foreground: 30 5.3% 7.5%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 40 16.7% 92.9%;
+    --muted-foreground: 42 5.9% 33.3%; /* body #5a5750 — 7.1:1 on white */
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 40 16.7% 92.9%;
+    --accent-foreground: 30 5.3% 7.5%;
 
     --destructive: 0 73.7% 41.8%; /* #b91c1c, the error ink the app paints.
        The old #ef4444 put white text at 3.76:1 on destructive buttons; this
        is 6.5:1. */
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 204 71% 48%;
+    --border: 42 14.7% 86.7%; /* line #e2dfd8 */
+    --input: 42 14.7% 86.7%;
+    --ring: 30 5.3% 7.5%;
 
     /* The app paints text in four tiers but shadcn only names two, so
-       `foreground-soft` and `faint` fill the gap. Both hold the exact inks
-       Theme A already uses, so tokenising a component does not move it.
-       The brand book names the same ramp (text / muted / faint) plus a
-       `nav-link` rest state, which is what Theme B maps them onto. */
-    --foreground-soft: 222 14.3% 29.2%; /* was text-[#3f4654] */
-    --faint: 215 20.2% 65.1%; /* was text-[#94a3b8] / text-[#aab0bd] */
+       `foreground-soft` and `faint` fill the gap. The brand book names the
+       same ramp (text / muted / faint) plus a `nav-link` rest state, which is
+       what Theme B maps them onto. */
+    --foreground-soft: 38 7% 22.4%; /* #3d3a35 */
+    --faint: 42 4.9% 60%; /* #9e9b94 */
 
     /* Brand blue as a variable so the `blue-500/600/700` overrides in
-       tailwind.config.js follow the theme. Theme A keeps the logo ink. */
-    --brand-blue: 204 71% 48%;
-    --brand-blue-strong: 203.5 71.1% 38%;
+       tailwind.config.js follow the theme. Classic resolves it to ink (and
+       ink-2 for hover), so every bg-blue-600 button and text-blue-600 accent
+       goes monochrome without touching the component. */
+    --brand-blue: 30 5.3% 7.5%;
+    --brand-blue-strong: 36 6.3% 15.5%; /* ink-2 #2a2825 */
 
-    /* Status inks, lifted from the values already hardcoded across the app
-       (text-[#15803d], text-[#b45309]) so Theme A is unchanged on screen. */
-    --success: 142.4 71.8% 29.2%;
-    --warning: 26 90.5% 37.1%;
+    /* Status inks: the marketing site's Classic ok/warn values. */
+    --success: 149 61.6% 29.6%; /* #1d7a4a */
+    --warning: 36 76.9% 30.6%; /* #8a5a12 */
 
     --radius: 0.5rem;
   }
@@ -192,13 +199,14 @@ body {
   background-image: linear-gradient(160deg, #131d35 0%, #0f1522 100%);
 }
 
-/* Landing hero. Theme A keeps its original blue sweep. Theme B paints
+/* Landing hero. Theme A (monochrome) paints nothing either: ink type on the
+   paper ground, like the marketing site's Classic hero. Theme B paints
    nothing of its own: the marketing hero (home/Hero.tsx) sits on the bare
    page ground — #0c0f1a with the blue ellipse and dot grid — and the shell's
    `.app-ground` already paints exactly that, so the hero lets it show
    through. A second glow here would double the ellipse. */
 .landing-hero {
-  background: linear-gradient(160deg, #4aa8e0 0%, #2f86d5 55%, #2570c4 100%);
+  background: radial-gradient(ellipse at 50% 30%, rgba(20, 19, 18, 0.05) 0%, transparent 70%);
 }
 
 .dark .landing-hero {
@@ -270,12 +278,14 @@ body {
 
 }
 
+/* Auth pages (login, sign-up, forgot password). Classic only — Midnight
+   clears it with dark:bg-none. Warm paper fading to tint, no blue. */
 .bg-gradient-light {
-  background-image: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  background-image: linear-gradient(135deg, #f7f6f3 0%, #ebe8e2 100%);
 }
 
 .text-dark {
-  color: #0a274d;
+  color: #141312;
 }
 
 .button-light {
@@ -287,7 +297,7 @@ body {
   /* W3C, IE 10+/ Edge, Firefox 16+, Chrome 26+, Opera 12+, Safari 7+ */
 
   /* W3C, IE 10+/ Edge, Firefox 16+, Chrome 26+, Opera 12+, Safari 7+ */
-  color: #0a274d;
+  color: #141312;
 }
 
 .button-ghost {
@@ -311,16 +321,15 @@ body {
 
 }
 
+/* Toasts: ink on Classic (monochrome), the original blue gradient on Midnight. */
 .toast-base {
+  background: #141312;
+  background: linear-gradient(to top, #141312, #2a2825);
+}
+
+.dark .toast-base {
   background: #396afc;
-  /* fallback for old browsers */
-  background: -webkit-linear-gradient(to top, #2948ff, #396afc);
-  /* Chrome 10-25, Safari 5.1-6 */
   background: linear-gradient(to top, #2948ff, #396afc);
-  /* W3C, IE 10+/ Edge, Firefox 16+, Chrome 26+, Opera 12+, Safari 7+ */
-
-
-
 }
 
 /* Warning toasts.
@@ -464,20 +473,36 @@ body {
 
 /* Highlight pulse for a card the user jumps to from the artifact TOC. The
    animation plays once and reverts, so the card's own shadow is restored. */
+/* --flash-rgb: ink on Classic, the original blue on Midnight. */
+:root {
+  --flash-rgb: 20, 19, 18;
+}
+
+.dark {
+  --flash-rgb: 37, 99, 235;
+}
+
 @keyframes nd-flash {
   0% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 0 rgba(var(--flash-rgb), 0);
   }
   25% {
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45);
+    box-shadow: 0 0 0 3px rgba(var(--flash-rgb), 0.45);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 0 rgba(var(--flash-rgb), 0);
   }
 }
 
 .nd-flash {
   animation: nd-flash 1.1s ease-out;
+}
+
+/* The logo PNG is a single-colour blue mark. On Classic render it as ink
+   (brightness(0) makes it solid black, the opacity softens that to
+   near-black), matching the marketing site header; Midnight keeps the blue. */
+:root:not(.dark) .brand-logo {
+  filter: brightness(0) opacity(0.92);
 }
 
 @media (prefers-reduced-motion: reduce) {

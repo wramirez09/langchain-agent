@@ -2,17 +2,17 @@
    Claude Design. Scoped via CSS Modules; tokens live on .page so nothing leaks globally. */
 
 .page {
-  --brand: #238dd2;
-  --brand-hover: #1c79b8;
-  --ink: #1d2330;
-  --text: #454c5b;
-  --muted: #7c8492;
-  --faint: #9aa2b1;
+  --brand: #141312;
+  --brand-hover: #2a2825;
+  --ink: #141312;
+  --text: #3d3a35;
+  --muted: #5a5750;
+  --faint: #9e9b94;
   --surface: #ffffff;
-  --bg: #f7f9fb;
-  --line: #edeef2;
-  --tint: #eef6fc; /* brand wash: back-link hover, updated pill */
-  --tint-line: #d8ebf8;
+  --bg: #f7f6f3;
+  --line: #ebe8e2;
+  --tint: #f0eeea; /* brand wash: back-link hover, updated pill */
+  --tint-line: #e2dfd8;
   --raised: #fff; /* TOC hover / active row */
   --danger-bg: #fbf4f3;
   --danger-line: #f1d9d6;

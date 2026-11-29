@@ -195,13 +195,13 @@ const BlueCheckIcon = (
       cx="10"
       cy="10"
       r="9"
-      fill="#eff4ff"
-      stroke="#dbe6fe"
+      fill="#f0eeea"
+      stroke="#e2dfd8"
       className="dark:fill-accent dark:stroke-primary/30"
     />
     <path
       d="M6.4 10.3l2.4 2.4L13.8 7.6"
-      stroke="#238dd2"
+      stroke="#141312"
       className="dark:stroke-accent-foreground"
       strokeWidth="1"
       strokeLinecap="round"

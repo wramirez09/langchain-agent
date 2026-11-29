@@ -97,7 +97,7 @@ const TopBar: React.FC = () => {
         aria-label={isLoggedIn ? "Go to home" : "Go to welcome page"}
         className="flex items-center justify-center gap-2"
       >
-        <Image src={logo} alt="NoteDoctorAiLogo" className="h-8 w-auto" />
+        <Image src={logo} alt="NoteDoctorAiLogo" className="brand-logo h-8 w-auto" />
         {/* The wordmark yields to the logo on phones; the mark alone still
           identifies the app. */}
         <span className="hidden sm:inline text-md font-bold text-foreground">NoteDoctorAi</span>
