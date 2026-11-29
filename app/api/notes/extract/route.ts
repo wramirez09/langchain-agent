@@ -4,6 +4,8 @@ import { getUserFromRequest } from "@/lib/auth/getUserFromRequest";
 import { detectPhi, blockingFindings, residueSummary } from "@/lib/phi/detect";
 import { extractQueryFields } from "@/lib/noteIngest/extractFields";
 import { serializeQuery } from "@/lib/priorAuth/serializeQuery";
+import { dataPart } from "@/lib/a2ui/protocol";
+import { buildRequestFormMessages } from "@/lib/a2ui/priorAuthForm";
 import { reportUsage } from "@/lib/usage";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -46,6 +48,12 @@ const BodySchema = z.object({
    * from the text itself rather than believing the client.
    */
   redactionCount: z.number().int().min(0).max(10_000).optional().default(0),
+  /**
+   * "a2ui" also returns the prefilled request form as A2UI v1.0 messages (an
+   * application/a2ui+json data part) for the chat to render, so a note typed
+   * into the chat can be reviewed before anything is screened.
+   */
+  format: z.enum(["query", "a2ui"]).optional().default("query"),
 });
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -189,8 +197,12 @@ export async function POST(req: NextRequest) {
     {
       query,
       fields: result.fields,
+      receipt,
       usedModel: result.usedModel,
       residue: residueSummary(findings),
+      ...(body.format === "a2ui"
+        ? { a2ui: dataPart(buildRequestFormMessages(result.fields, `request-form-${crypto.randomUUID()}`)) }
+        : {}),
     },
     { status: 200, headers: NO_STORE },
   );

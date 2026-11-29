@@ -15,6 +15,16 @@ import {
 import { PriorAuthTabs } from "@/components/prior-auth/PriorAuthTabs";
 import { PriorAuthFormPanel } from "@/components/prior-auth/PriorAuthFormPanel";
 import { RequestFormFlyout } from "@/components/prior-auth/RequestFormFlyout";
+import { A2uiChatTurn, type A2uiTurn } from "@/components/a2ui/A2uiChatTurn";
+import { stateOptions } from "@/components/prior-auth/formControls";
+import { ncdOptions } from "@/data/ncdOptions";
+import { applyMessages, type Surfaces } from "@/lib/a2ui/surface";
+import { setAt } from "@/lib/a2ui/pointer";
+import { SUPPORTED_CATALOG_IDS, type OptionSource } from "@/lib/a2ui/catalog";
+import { ACTIONS, REQUEST_FIELD_ORDER, fieldsFromContext } from "@/lib/a2ui/priorAuthForm";
+import type { ActionMessage } from "@/lib/a2ui/protocol";
+import { looksLikeClinicalNote } from "@/lib/a2ui/looksLikeClinicalNote";
+import type { QueryFields } from "@/lib/priorAuth/serializeQuery";
 import { PriorAuthChatPanel } from "@/components/prior-auth/PriorAuthChatPanel";
 import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPanel";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
@@ -89,6 +99,20 @@ export function PriorAuthView({
   const loadingToast2Ref = useRef<NodeJS.Timeout | null>(null);
 
   const [guidelinesOptions, setGuidelinesOptions] = useState<SelectOption[]>([]);
+
+  // Typed notes become A2UI request forms in the chat (see handleTypedNote).
+  // These live beside the useChat transcript: nothing in them reaches the
+  // screening agent until the user presses Generate.
+  const [a2uiTurns, setA2uiTurns] = useState<A2uiTurn[]>([]);
+  const [a2uiSurfaces, setA2uiSurfaces] = useState<Surfaces>({});
+  const optionSources = useMemo<Record<OptionSource, SelectOption[]>>(
+    () => ({
+      guidelines: guidelinesOptions,
+      states: stateOptions,
+      procedures: ncdOptions as SelectOption[],
+    }),
+    [guidelinesOptions],
+  );
 
   useEffect(() => {
     const supabase = createClient();
@@ -319,12 +343,8 @@ export function PriorAuthView({
     [chat, setIsLoading, setIntermediateStepsLoading, setActiveFormTab],
   );
 
-  const handleChatInputSubmit = useCallback(async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!chatInput.trim() || chat.isLoading || intermediateStepsLoading) return;
-
-    const message = deidentify(chatInput.trim());
-    setChatInput("");
+  /** Send already de-identified text to the assistant as a chat message. */
+  const sendChatMessage = useCallback(async (message: string) => {
     setIsLoading(true);
     setIntermediateStepsLoading(true);
     setResponseReady(false);
@@ -345,7 +365,169 @@ export function PriorAuthView({
       setIntermediateStepsLoading(false);
       setIsLoading(false);
     }
-  }, [chatInput, chat, intermediateStepsLoading, clearTimeouts, setChatInput, setIntermediateStepsLoading, setIsLoading]);
+  }, [chat, clearTimeouts, setIntermediateStepsLoading, setIsLoading, setResponseReady, setLastQueryOrigin]);
+
+  /** Copy a request into the sidebar form, so it shows the same values. */
+  const prefillForm = useCallback(
+    (fields: Partial<QueryFields>) => {
+      for (const f of REQUEST_FIELD_ORDER) updateFormField(f, fields[f] ?? "");
+    },
+    [updateFormField],
+  );
+
+  /**
+   * A clinical note typed into the chat. Instead of screening the raw note,
+   * the note is de-identified, its fields are extracted, and the assistant
+   * answers with the request form prefilled (an A2UI surface) for the user to
+   * check -- the same fields, in the same order, as the sidebar form, which is
+   * prefilled too. Generate on that form then screens it like a form request.
+   *
+   * If nothing could be read out of the text it was probably a question, so it
+   * goes to the assistant as an ordinary message instead.
+   */
+  const handleTypedNote = useCallback(
+    async (raw: string) => {
+      const { text, result } = redactOutgoing(raw);
+      if (result.total > 0) toast.info(redactionReceipt(result, "your note"));
+      setChatInput("");
+      setActiveFormTab("chat");
+
+      const id = `a2ui-${Date.now().toString(36)}`;
+      setA2uiTurns((t) => [...t, { id, note: text, afterIndex: chat.messages.length, status: "loading" }]);
+      const update = (patch: Partial<A2uiTurn>) =>
+        setA2uiTurns((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const drop = () => setA2uiTurns((t) => t.filter((x) => x.id !== id));
+
+      let res: Response;
+      try {
+        res = await fetch("/api/notes/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, sourceKind: "paste", redactionCount: result.total, format: "a2ui" }),
+        });
+      } catch {
+        drop();
+        await sendChatMessage(text);
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.a2ui?.data) {
+        const messages: unknown[] = data.a2ui.data;
+        const created = messages.find(
+          (m): m is { createSurface: { surfaceId: string } } =>
+            !!m && typeof m === "object" && "createSurface" in m,
+        );
+        setA2uiSurfaces((all) => applyMessages(all, messages, SUPPORTED_CATALOG_IDS));
+        update({ status: "ready", surfaceId: created?.createSurface.surfaceId, receipt: data.receipt });
+        if (data.fields) prefillForm(data.fields);
+        return;
+      }
+
+      if (data?.error === "PHI_DETECTED") {
+        update({
+          status: "error",
+          error:
+            "This note still looks like it contains patient identifiers. Remove names, dates of birth and record numbers, then try again.",
+        });
+        return;
+      }
+      if (data?.error === "RATE_LIMIT_EXCEEDED") {
+        update({
+          status: "error",
+          error: "You've reached today's limit for reading notes. Try again later, or use the request form.",
+        });
+        return;
+      }
+      // Nothing extractable (or the extractor is unavailable): treat it as chat.
+      drop();
+      await sendChatMessage(text);
+    },
+    [chat.messages.length, prefillForm, sendChatMessage, setActiveFormTab, setChatInput],
+  );
+
+  const handleChatInputSubmit = useCallback(async (e?: FormEvent) => {
+    e?.preventDefault();
+    const raw = chatInput.trim();
+    if (!raw || chat.isLoading || intermediateStepsLoading) return;
+    if (looksLikeClinicalNote(raw)) {
+      await handleTypedNote(raw);
+      return;
+    }
+    const message = deidentify(raw);
+    setChatInput("");
+    await sendChatMessage(message);
+  }, [chatInput, chat.isLoading, intermediateStepsLoading, handleTypedNote, sendChatMessage, setChatInput]);
+
+  /** Screen a request built from fields (the A2UI form's Generate). */
+  const generateFromFields = useCallback(
+    async (fields: QueryFields, receipt?: string) => {
+      const combined = serializeQuery(fields, receipt ? { deidentification: receipt } : {});
+      if (!combined) return;
+      const outgoing = deidentify(combined);
+
+      setIsLoading(true);
+      setIntermediateStepsLoading(true);
+      setResponseReady(false);
+      setLastQueryOrigin("form");
+      setActiveFormTab("chat");
+      setFormFlyoutOpen(false);
+      toast.info("Sending request to our AI agent");
+
+      loadingToast1Ref.current = setTimeout(() => toast.info("Processing your request"), 20000);
+      loadingToast2Ref.current = setTimeout(() => toast.info("Still processing your request"), 60000);
+
+      try {
+        await chat.append({ role: "user", content: outgoing });
+      } catch (error) {
+        if ((error as any)?.name !== "AbortError") {
+          toast.error("Failed to send message", { description: (error as any)?.message });
+        }
+      } finally {
+        clearTimeouts();
+        setIntermediateStepsLoading(false);
+        setIsLoading(false);
+      }
+    },
+    [chat, clearTimeouts, setIsLoading, setIntermediateStepsLoading, setResponseReady, setLastQueryOrigin, setActiveFormTab, setFormFlyoutOpen],
+  );
+
+  /** Two-way binding from an A2UI input into its surface's data model. */
+  const handleA2uiDataChange = useCallback((surfaceId: string, pointer: string, value: unknown) => {
+    setA2uiSurfaces((all) => {
+      const surface = all[surfaceId];
+      if (!surface) return all;
+      let model = setAt(surface.dataModel, pointer, value);
+      // Same rule as the sidebar form: State does not apply to Commercial.
+      if (pointer === "/request/guidelines" && value === "Commercial") {
+        model = setAt(model, "/request/state", "");
+      }
+      return { ...all, [surfaceId]: { ...surface, dataModel: model } };
+    });
+  }, []);
+
+  /** A button on an A2UI request form was pressed. */
+  const handleA2uiAction = useCallback(
+    (turnId: string, message: ActionMessage) => {
+      const { name, context } = message.action;
+      const fields = fieldsFromContext(context);
+      prefillForm(fields);
+      if (name === ACTIONS.openInForm) {
+        setFormFlyoutOpen(true);
+        return;
+      }
+      if (name === ACTIONS.generate) {
+        if (chat.isLoading || intermediateStepsLoading) {
+          toast.info("Wait for the current request to finish.");
+          return;
+        }
+        const turn = a2uiTurns.find((t) => t.id === turnId);
+        setA2uiTurns((t) => t.map((x) => (x.id === turnId ? { ...x, status: "submitted" } : x)));
+        void generateFromFields(fields, turn?.receipt);
+      }
+    },
+    [a2uiTurns, chat.isLoading, intermediateStepsLoading, generateFromFields, prefillForm, setFormFlyoutOpen],
+  );
 
   const cancelRestore = useCallback(() => {
     if (restoreTimerRef.current) {
@@ -382,6 +564,8 @@ export function PriorAuthView({
     }
     chat.setMessages([]);
     setSourcesForMessages({});
+    setA2uiTurns([]);
+    setA2uiSurfaces({});
     resetFormFields();
     setChatInput("");
     setResponseReady(false);
@@ -449,6 +633,8 @@ export function PriorAuthView({
       // rendering the large artifact mid-animation janks the sheet exit.
       if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
       const userMessages = saved.chatMessages.filter((m) => m.role === "user");
+      setA2uiTurns([]);
+      setA2uiSurfaces({});
       chat.setMessages(userMessages);
       setChatMessages(userMessages);
       setSourcesForMessages({});
@@ -554,6 +740,21 @@ export function PriorAuthView({
                 saved={alreadySaved}
                 onSaveQuery={handleSaveQuery}
                 onNoteQuery={handleNoteQuery}
+                extraTurns={a2uiTurns.map((turn) => ({
+                  key: turn.id,
+                  afterIndex: turn.afterIndex,
+                  node: (
+                    <A2uiChatTurn
+                      turn={turn}
+                      surface={turn.surfaceId ? a2uiSurfaces[turn.surfaceId] : undefined}
+                      optionSources={optionSources}
+                      onDataChange={(pointer, value) => {
+                        if (turn.surfaceId) handleA2uiDataChange(turn.surfaceId, pointer, value);
+                      }}
+                      onAction={(action) => handleA2uiAction(turn.id, action)}
+                    />
+                  ),
+                }))}
               />
             </div>
           </LayoutGroup>

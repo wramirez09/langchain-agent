@@ -224,3 +224,34 @@ describe("POST /api/notes/extract — rate limit", () => {
     expect((await post({ text: CLEAN_NOTE })).status).toBe(200);
   });
 });
+
+describe("POST /api/notes/extract — A2UI output", () => {
+  it("omits the A2UI part by default", async () => {
+    const res = await post({ text: CLEAN_NOTE });
+    expect((await res.json()).a2ui).toBeUndefined();
+  });
+
+  it("returns the prefilled request form as an application/a2ui+json data part", async () => {
+    const res = await post({ text: CLEAN_NOTE, format: "a2ui" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.a2ui.kind).toBe("data");
+    expect(body.a2ui.metadata.mimeType).toBe("application/a2ui+json");
+    const [create, update] = body.a2ui.data;
+    expect(create.version).toBe("1.0");
+    expect(create.createSurface.surfaceId).toMatch(/^request-form-/);
+    expect(create.createSurface.dataModel.request).toEqual(FIELDS);
+    expect(update.updateComponents.surfaceId).toBe(create.createSurface.surfaceId);
+    expect(body.receipt).toMatch(/identifiers? removed/);
+  });
+
+  it("still blocks PHI before building any UI", async () => {
+    const res = await post({ text: "Patient John Smith SSN 123-45-6789 knee pain", format: "a2ui" });
+    expect(res.status).toBe(422);
+    expect(extractMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown format", async () => {
+    expect((await post({ text: CLEAN_NOTE, format: "html" })).status).toBe(400);
+  });
+});

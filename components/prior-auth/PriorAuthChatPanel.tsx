@@ -47,6 +47,12 @@ interface PriorAuthChatPanelProps {
   onSaveQuery?: () => void;
   /** Fires a screening from a de-identified note the user attached. */
   onNoteQuery?: (query: string) => void;
+  /**
+   * Turns rendered between chat messages that are not part of the useChat
+   * transcript -- the A2UI request forms the assistant builds from a typed
+   * note. `afterIndex` is how many messages precede the turn.
+   */
+  extraTurns?: { key: string; afterIndex: number; node: React.ReactNode }[];
 }
 
 export function PriorAuthChatPanel({
@@ -61,7 +67,12 @@ export function PriorAuthChatPanel({
   saved,
   onSaveQuery,
   onNoteQuery,
+  extraTurns = [],
 }: PriorAuthChatPanelProps) {
+  const turnsAfter = (n: number) =>
+    extraTurns
+      .filter((t) => t.afterIndex === n)
+      .map((t) => <React.Fragment key={t.key}>{t.node}</React.Fragment>);
   const { chatInput, setChatInput } = usePriorAuthChat();
   const { activeFormTab, setFormFlyoutOpen } = usePriorAuthUi();
 
@@ -190,7 +201,7 @@ export function PriorAuthChatPanel({
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3"
           >
-            {messages.length === 0 && !isRestoring ? (
+            {messages.length === 0 && !isRestoring && extraTurns.length === 0 ? (
               // min-h-full, not h-full: centred when it fits, but on phones it grows
               // and scrolls instead of justify-center clipping the heading off the top.
               <div className="flex flex-col items-center justify-center min-h-full text-center px-4 py-8">
@@ -250,9 +261,15 @@ export function PriorAuthChatPanel({
               </div>
             ) : (
               <>
+                {turnsAfter(0)}
                 {messages.map((m, i) => {
                   if (m.role === "system")
-                    return <IntermediateStep key={m.id} message={m} />;
+                    return (
+                      <React.Fragment key={m.id}>
+                        <IntermediateStep message={m} />
+                        {turnsAfter(i + 1)}
+                      </React.Fragment>
+                    );
                   const sourceKey = i.toString();
                   const isLastMessage = i === messages.length - 1;
                   // The request under screening is the newest user message, which
@@ -264,14 +281,16 @@ export function PriorAuthChatPanel({
                   const phiChecking =
                     checkingRequest && m.role === "user" && i === lastUserIndex;
                   return (
-                    <ChatMessageBubble
-                      key={m.id}
-                      message={m}
-                      sources={sourcesForMessages[sourceKey] as unknown[]}
-                      isLastMessage={isLastMessage}
-                      isLoading={isLastMessage && isProcessing}
-                      phiChecking={phiChecking}
-                    />
+                    <React.Fragment key={m.id}>
+                      <ChatMessageBubble
+                        message={m}
+                        sources={sourcesForMessages[sourceKey] as unknown[]}
+                        isLastMessage={isLastMessage}
+                        isLoading={isLastMessage && isProcessing}
+                        phiChecking={phiChecking}
+                      />
+                      {turnsAfter(i + 1)}
+                    </React.Fragment>
                   );
                 })}
                 {isRestoring && (
