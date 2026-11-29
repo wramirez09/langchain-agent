@@ -13,6 +13,7 @@ import {
   Code2,
   SunMoon,
   Check,
+  ClipboardPen,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { THEME_OPTIONS, noopSubscribe } from '@/components/theme/themeOptions';
@@ -20,7 +21,7 @@ import { cn } from '@/utils/cn';
 import { createClient } from '@/utils/client';
 import { useRouter } from 'next/navigation';
 import { useMobileSidebar } from '@/components/providers/MobileSidebarProvider';
-import { usePriorAuthChat } from '@/components/providers/PriorAuthProvider';
+import { usePriorAuthChat, usePriorAuthUi } from '@/components/providers/PriorAuthProvider';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { openBillingPortal } from '@/lib/billing/openBillingPortal';
@@ -147,6 +148,7 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   const router = useRouter();
   const { isOpen, setIsOpen } = useMobileSidebar();
   const { responseReady } = usePriorAuthChat();
+  const { formFlyoutOpen, setFormFlyoutOpen } = usePriorAuthUi();
   // Export is enabled once `responseReady` flips true (set in the chat
   // onFinish callback when the BE stream has fully completed). It resets to
   // false on new query, stop, clear, and page refresh — exactly the desired
@@ -165,6 +167,16 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   // nested API Keys indent only applies here; collapsed, its icon must line
   // up with the other rail icons.
   const railOpen = expanded || isOpen;
+
+  // The request-form fly-out (RequestFormFlyout) opens from the rail's right
+  // edge; publish the rail's desktop width so it lines up when pinned too.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--rail-w', pinned ? '256px' : '76px');
+    return () => {
+      root.style.removeProperty('--rail-w');
+    };
+  }, [pinned]);
 
   // Account card identity — email only, never the user id.
   const [accountEmail, setAccountEmail] = useState('');
@@ -226,6 +238,14 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
 
   const handleNavClick = (view: AppView) => {
     onViewChange(view);
+    collapseFlyout();
+  };
+
+  // Opens (or closes) the request form beside the rail. It belongs to the
+  // Requests view, so switch there first if Export is showing.
+  const handleRequestFormClick = () => {
+    if (!formFlyoutOpen) onViewChange('auth');
+    setFormFlyoutOpen(!formFlyoutOpen);
     collapseFlyout();
   };
 
@@ -291,6 +311,29 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
 
             <nav aria-label="Primary" className="flex-1 flex flex-col gap-[3px] overflow-hidden pt-1.5">
               <SectionHead>Workspace</SectionHead>
+              <button
+                type="button"
+                onClick={handleRequestFormClick}
+                aria-label="New Request"
+                aria-expanded={formFlyoutOpen}
+                aria-controls="request-form-flyout"
+                className={cn(
+                  rowClass,
+                  formFlyoutOpen
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:bg-accent',
+                )}
+              >
+                <ClipboardPen size={18} strokeWidth={1.7} className="shrink-0" />
+                <span
+                  className={cn(
+                    'fb-label text-[13px]',
+                    formFlyoutOpen ? 'font-bold text-primary' : 'font-semibold text-foreground-soft',
+                  )}
+                >
+                  New Request
+                </span>
+              </button>
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeView === item.id;
