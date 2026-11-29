@@ -36,7 +36,6 @@ const baseProps = {
   messages: [],
   sourcesForMessages: {},
   isProcessing: false,
-  isLayoutSwapped: false,
   onSubmit: jest.fn(),
   onStop: jest.fn(),
   onClear: jest.fn(),

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useId, useRef } from "react";
-import { motion } from "framer-motion";
 import { Send, LoaderCircle, Info } from "lucide-react";
 import { FIELD_ICONS, type FieldIconKey } from "@/components/prior-auth/fieldIcons";
 import Select from "react-select";
@@ -15,7 +14,7 @@ import { cn } from "@/utils/cn";
 import { data as stateData } from "@/app/agents/metaData/states";
 import { ncdOptions } from "@/data/ncdOptions";
 import { type SelectOption } from "@/data/selectOptions";
-import { usePriorAuthForm, usePriorAuthUi } from "@/components/providers/PriorAuthProvider";
+import { usePriorAuthForm } from "@/components/providers/PriorAuthProvider";
 
 function FieldIcon({ field }: { field: FieldIconKey }) {
   const { Icon, color } = FIELD_ICONS[field];
@@ -87,7 +86,6 @@ const selectStyles = {
 interface PriorAuthFormPanelProps {
   guidelinesOptions: SelectOption[];
   isProcessing: boolean;
-  isLayoutSwapped: boolean;
   onGenerate: () => void;
   onCancel: () => void;
 }
@@ -95,12 +93,10 @@ interface PriorAuthFormPanelProps {
 export function PriorAuthFormPanel({
   guidelinesOptions,
   isProcessing,
-  isLayoutSwapped,
   onGenerate,
   onCancel,
 }: PriorAuthFormPanelProps) {
   const { formFields, updateFormField, openAccordions, setOpenAccordions } = usePriorAuthForm();
-  const { activeFormTab } = usePriorAuthUi();
   // react-select numbers its instances with a module counter, which differs
   // between the server render and hydration. useId is stable across both.
   const selectId = useId();
@@ -114,16 +110,10 @@ export function PriorAuthFormPanel({
   };
 
   return (
-    <motion.div
-      layout
-      transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-      className={cn(
-        "flex flex-col flex-1 min-h-0 bg-card rounded-lg border border-border panel-shadow overflow-hidden",
-        activeFormTab !== "pre-auth" && "hidden md:flex",
-        isLayoutSwapped && "md:order-2"
-      )}
-    >
-      <div className="px-6 pt-6 pb-2 flex-shrink-0 bottom-1 border-b border-border mb-2">
+    // Fills the sidebar fly-out (RequestFormFlyout), which supplies the panel
+    // edge and shadow.
+    <div className="flex flex-col flex-1 min-h-0 bg-card overflow-hidden">
+      <div className="pl-6 pr-14 pt-6 pb-2 flex-shrink-0 bottom-1 border-b border-border mb-2">
         <h3 className="text-sm font-semibold text-foreground">Request Details</h3>
       </div>
 
@@ -344,6 +334,6 @@ export function PriorAuthFormPanel({
           © {new Date().getFullYear()} NoteDoctorAI. All rights reserved.
         </p>
       </div>
-    </motion.div>
+    </div>
   );
 }

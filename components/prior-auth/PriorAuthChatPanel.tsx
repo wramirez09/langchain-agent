@@ -17,6 +17,7 @@ import {
   Sparkles,
   Paperclip,
   ArrowDown,
+  ClipboardPen,
 } from "lucide-react";
 import { IconSend2 } from "@tabler/icons-react";
 import { ChatMessageBubble } from "@/components/ChatMessageBubble";
@@ -38,7 +39,6 @@ interface PriorAuthChatPanelProps {
   /** A saved query is being re-applied: show an artifact skeleton below the
    * restored user request until the full turn swaps in. */
   isRestoring?: boolean;
-  isLayoutSwapped: boolean;
   onSubmit: (e?: FormEvent) => void;
   onStop: () => void;
   onClear: () => void;
@@ -54,7 +54,6 @@ export function PriorAuthChatPanel({
   sourcesForMessages,
   isProcessing,
   isRestoring,
-  isLayoutSwapped,
   onSubmit,
   onStop,
   onClear,
@@ -64,7 +63,7 @@ export function PriorAuthChatPanel({
   onNoteQuery,
 }: PriorAuthChatPanelProps) {
   const { chatInput, setChatInput } = usePriorAuthChat();
-  const { activeFormTab } = usePriorAuthUi();
+  const { activeFormTab, setFormFlyoutOpen } = usePriorAuthUi();
 
   // A generation is in flight but the artifact hasn't started streaming yet:
   // the last message is still the user's request (or an intermediate step).
@@ -146,7 +145,6 @@ export function PriorAuthChatPanel({
         className={cn(
           "flex flex-col flex-1 min-h-0 bg-card rounded-lg border border-border panel-shadow overflow-hidden",
           activeFormTab !== "chat" && "hidden md:flex",
-          isLayoutSwapped && "md:order-1",
         )}
       >
         <div className="px-6 py-4 border-b border-border flex items-center justify-between flex-shrink-0">
@@ -217,11 +215,19 @@ export function PriorAuthChatPanel({
                 <h2 className="text-2xl md:text-[28px] font-extrabold tracking-[-0.025em] leading-[1.15] text-foreground mb-2 dark:bg-gradient-to-br dark:from-accent-foreground dark:to-primary dark:bg-clip-text dark:text-transparent">
                   Let&apos;s check your prior authorization readiness
                 </h2>
-                <p className="text-sm text-muted-foreground max-w-sm mb-5">
-                  Complete the request form and click &quot;Generate
-                  Authorization&quot; for a full coverage and documentation
-                  review — or ask a quick question to get started.
+                <p className="text-sm text-muted-foreground max-w-sm mb-4">
+                  Open the request form from the sidebar and click
+                  &quot;Generate Authorization&quot; for a full coverage and
+                  documentation review — or ask a quick question to get started.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setFormFlyoutOpen(true)}
+                  className="mb-5 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-blue-700 transition-colors"
+                >
+                  <ClipboardPen size={16} strokeWidth={1.7} aria-hidden="true" />
+                  Open request form
+                </button>
                 <div className="flex flex-col gap-2 w-full max-w-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-faint">
                     Try asking

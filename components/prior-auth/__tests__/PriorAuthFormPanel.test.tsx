@@ -55,7 +55,6 @@ const baseProps = {
     { value: 'Commercial', label: 'Commercial' },
   ],
   isProcessing: false,
-  isLayoutSwapped: false,
   onGenerate: jest.fn(),
   onCancel: jest.fn(),
 }

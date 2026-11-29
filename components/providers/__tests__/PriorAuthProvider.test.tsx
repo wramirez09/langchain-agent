@@ -59,7 +59,7 @@ describe('PriorAuthProvider', () => {
 
   it('usePriorAuthUi sets active tab', () => {
     const { result } = renderHook(() => usePriorAuthUi(), { wrapper })
-    expect(result.current.activeFormTab).toBe('pre-auth')
+    expect(result.current.activeFormTab).toBe('chat')
     act(() => result.current.setActiveFormTab('chat'))
     expect(result.current.activeFormTab).toBe('chat')
   })

@@ -14,6 +14,7 @@ import {
 } from "@/components/providers/PriorAuthProvider";
 import { PriorAuthTabs } from "@/components/prior-auth/PriorAuthTabs";
 import { PriorAuthFormPanel } from "@/components/prior-auth/PriorAuthFormPanel";
+import { RequestFormFlyout } from "@/components/prior-auth/RequestFormFlyout";
 import { PriorAuthChatPanel } from "@/components/prior-auth/PriorAuthChatPanel";
 import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPanel";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
@@ -71,10 +72,11 @@ export function PriorAuthView({
     setActiveFormTab,
     savedSheetOpen,
     setSavedSheetOpen,
+    formFlyoutOpen,
+    setFormFlyoutOpen,
   } = usePriorAuthUi();
   const userId = useCurrentUserId();
 
-  const [isLayoutSwapped, setIsLayoutSwapped] = useState(false);
   // True while a save is blocked by the 5-query cap: the sheet opens so the
   // user can free a slot, then complete the save via "Save current query".
   const [pendingSave, setPendingSave] = useState(false);
@@ -267,6 +269,8 @@ export function PriorAuthView({
     setResponseReady(false);
     setLastQueryOrigin("form");
     setActiveFormTab("chat");
+    // The form sits in the sidebar fly-out; close it so the answer is in view.
+    setFormFlyoutOpen(false);
     toast.info("Sending request to our AI agent");
 
     loadingToast1Ref.current = setTimeout(() => toast.info("Processing your request"), 20000);
@@ -284,7 +288,7 @@ export function PriorAuthView({
       setIntermediateStepsLoading(false);
       setIsLoading(false);
     }
-  }, [formFields, chatInput, chat, clearTimeouts, setIsLoading, setIntermediateStepsLoading, setChatInput, setActiveFormTab]);
+  }, [formFields, chatInput, chat, clearTimeouts, setIsLoading, setIntermediateStepsLoading, setChatInput, setActiveFormTab, setFormFlyoutOpen]);
 
   /**
    * A de-identified note came back from /api/notes/extract as a serialized
@@ -462,11 +466,10 @@ export function PriorAuthView({
         updateFormField("diagnosis", f.diagnosis);
         updateFormField("patientHistory", f.patientHistory);
         updateFormField("relevantHistory", f.relevantHistory);
-        // "pre-auth" is valid on both mobile and desktop layouts.
-        setActiveFormTab("pre-auth");
-      } else {
-        setActiveFormTab("chat");
       }
+      // The restored fields wait in the sidebar form; the skeleton shows in
+      // the assistant until the report lands.
+      setActiveFormTab("chat");
 
       setSavedSheetOpen(false);
 
@@ -510,10 +513,19 @@ export function PriorAuthView({
     <div className="flex flex-col h-full overflow-hidden">
       <ErrorNotificationManager errors={errors} onRetry={retryError} onDismiss={dismissError} />
 
-      <PriorAuthTabs
-        isLayoutSwapped={isLayoutSwapped}
-        setIsLayoutSwapped={setIsLayoutSwapped}
-      />
+      <PriorAuthTabs />
+
+      <RequestFormFlyout
+        open={formFlyoutOpen}
+        onClose={() => setFormFlyoutOpen(false)}
+      >
+        <PriorAuthFormPanel
+          guidelinesOptions={guidelinesOptions}
+          isProcessing={isProcessing}
+          onGenerate={handleGenerateAuth}
+          onCancel={isProcessing ? handleStop : clearChat}
+        />
+      </RequestFormFlyout>
 
       <SavedQueriesPalette
         open={savedSheetOpen}
@@ -529,24 +541,12 @@ export function PriorAuthView({
       <div className="flex-1 overflow-hidden">
         {(activeFormTab === "pre-auth" || activeFormTab === "chat" || activeFormTab === "input") && (
           <LayoutGroup>
-            <div
-              className={`h-full flex flex-col md:grid gap-4 md:gap-6 p-4 md:p-6 overflow-hidden relative ${
-                isLayoutSwapped ? "md:grid-cols-[3fr_2fr]" : "md:grid-cols-[2fr_3fr]"
-              }`}
-            >
-              <PriorAuthFormPanel
-                guidelinesOptions={guidelinesOptions}
-                isProcessing={isProcessing}
-                isLayoutSwapped={isLayoutSwapped}
-                onGenerate={handleGenerateAuth}
-                onCancel={isProcessing ? handleStop : clearChat}
-              />
+            <div className="h-full flex flex-col p-4 md:p-6 overflow-hidden relative">
               <PriorAuthChatPanel
                 messages={chat.messages}
                 sourcesForMessages={sourcesForMessages}
                 isProcessing={isProcessing}
                 isRestoring={isRestoring}
-                isLayoutSwapped={isLayoutSwapped}
                 onSubmit={handleChatInputSubmit}
                 onStop={handleStop}
                 onClear={clearChat}
