@@ -19,11 +19,19 @@ const mockSelectArticle = jest.fn()
 jest.mock('../utils/articleSelector', () => ({
   selectArticleWithLlm: (...a: unknown[]) => mockSelectArticle(...a),
 }))
+// Undefined = no NCD code list; the ncdCodes tests below supply one.
+const mockFindNcdCodes = jest.fn()
+jest.mock('../utils/ncdCodeIndex', () => ({
+  ...jest.requireActual('../utils/ncdCodeIndex'),
+  findNcdCodes: (...a: unknown[]) => mockFindNcdCodes(...a),
+}))
 
 import {
   ARTICLE_CANDIDATES,
   articleCandidates,
+  fetchNcdCodes,
   medicareMultiSearchTool,
+  ncdMatchesRequest,
   pickArticle,
 } from '../medicareMultiSearchTool'
 
@@ -299,5 +307,166 @@ describe('pickArticle', () => {
     expect(pickArticle({ topMatches: [lcaMatch('1', 'Head', ['anatomy:mismatch'])] })).toBeNull()
     expect(pickArticle(null)).toBeNull()
     expect(pickArticle({ error: 'x' })).toBeNull()
+  })
+})
+
+const acupuncture = {
+  ncd: '30.3.3',
+  title: 'Acupuncture for Chronic Lower Back Pain (cLBP)',
+  ncdId: 373,
+  sourceCr: 'CR13818',
+  cpt: ['97810', '97811', '97813', '97814', '20560', '20561'].map((c) => ({ code: c, description: '' })),
+  icd10: [
+    { code: 'M54.50', description: 'Low back pain, unspecified' },
+    { code: 'M54.51', description: 'Vertebrogenic low back pain' },
+  ],
+}
+
+const ncdMatch = (displayId: string, title: string, documentId = '373') => ({
+  title,
+  displayId,
+  documentId,
+  documentVersion: 1,
+  score: 9,
+  url: `https://www.cms.gov/ncd?ncdid=${documentId}`,
+})
+
+const acupunctureInput = {
+  query: 'acupuncture',
+  treatment: 'Acupuncture',
+  diagnosis: 'Chronic low back pain',
+  state: 'Illinois',
+}
+
+describe('medicareMultiSearchTool ncdCodes', () => {
+  let log: jest.SpyInstance
+  let warn: jest.SpyInstance
+
+  beforeEach(() => {
+    ;[mockNcdInvoke, mockLcdInvoke, mockLcaInvoke, mockFetchArticle, mockSelectArticle, mockFindNcdCodes].forEach(
+      (m) => m.mockReset(),
+    )
+    mockSelectArticle.mockResolvedValue(undefined)
+    mockFindNcdCodes.mockResolvedValue(undefined)
+    mockLcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
+    mockLcaInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
+    log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    log.mockRestore()
+    warn.mockRestore()
+  })
+
+  it('attaches the NCD code list when no billing article exists', async () => {
+    mockNcdInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [ncdMatch('30.3.3', 'Acupuncture for Chronic Low Back Pain (cLBP)')] }),
+    )
+    mockFindNcdCodes.mockResolvedValue(acupuncture)
+
+    const out = JSON.parse(await medicareMultiSearchTool._call(acupunctureInput as any))
+
+    expect(out.articleCodes).toBeUndefined()
+    expect(out.ncdCodes).toMatchObject({
+      documentType: 'ncd',
+      documentId: '373',
+      documentVersion: 1,
+      displayId: '30.3.3',
+      title: acupuncture.title,
+      score: 9,
+      sourceChangeRequest: 'CR13818',
+    })
+    expect(out.ncdCodes.cptCodes.map((c: any) => c.code)).toEqual(['97810', '97811', '97813', '97814', '20560', '20561'])
+    expect(out.ncdCodes.icd10Codes[0]).toEqual({
+      code: 'M54.50',
+      description: 'Low back pain, unspecified',
+      context: 'NCD 30.3.3',
+    })
+  })
+
+  it('works without a state', async () => {
+    mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [ncdMatch('30.3.3', 'Acupuncture')] }))
+    mockFindNcdCodes.mockResolvedValue(acupuncture)
+    const out = JSON.parse(await medicareMultiSearchTool._call({ ...acupunctureInput, state: undefined } as any))
+    expect(out.lca).toBeNull()
+    expect(out.ncdCodes.displayId).toBe('30.3.3')
+  })
+
+  it('skips an NCD that is not about the requested service', async () => {
+    mockNcdInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [ncdMatch('260.9', 'Heart Transplants', '112'), ncdMatch('30.3.3', 'Acupuncture')] }),
+    )
+    mockFindNcdCodes.mockImplementation(async (m: any) =>
+      m.displayId === '260.9'
+        ? { ...acupuncture, ncd: '260.9', title: 'Heart Transplants', cpt: [{ code: '33945', description: '' }] }
+        : acupuncture,
+    )
+    const out = JSON.parse(await medicareMultiSearchTool._call(acupunctureInput as any))
+    expect(out.ncdCodes.displayId).toBe('30.3.3')
+  })
+
+  it('omits ncdCodes when no matching NCD has a code list', async () => {
+    mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [ncdMatch('220.2', 'MRI')] }))
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(out.ncdCodes).toBeUndefined()
+  })
+
+  it('leaves out codes the NCD lists as non-covered and says so', async () => {
+    mockFindNcdCodes.mockResolvedValue({
+      ...acupuncture,
+      icd10: [
+        { code: 'H35.32', description: 'Exudative age-related macular degeneration', group: 'Nationally Covered' },
+        { code: 'H35.31', description: 'Nonexudative age-related macular degeneration', group: 'Nationally Non-Covered' },
+      ],
+    })
+    const r = await fetchNcdCodes({ topMatches: [ncdMatch('30.3.3', 'Acupuncture')] }, acupunctureInput as any)
+    expect(r!.icd10Codes.map((c) => c.code)).toEqual(['H35.32'])
+    expect(r!.icd10Codes[0].context).toBe('NCD 30.3.3 — Nationally Covered')
+    expect(r!.icd10CodesNote).toMatch(/1 ICD-10 codes the NCD lists as non-covered are left out/)
+  })
+
+  it('returns null when the code list cannot be loaded', async () => {
+    mockFindNcdCodes.mockRejectedValue(new Error('missing file'))
+    const r = await fetchNcdCodes({ topMatches: [ncdMatch('30.3.3', 'Acupuncture')] }, acupunctureInput as any)
+    expect(r).toBeNull()
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/NCD code list unavailable: missing file/))
+  })
+
+  it('returns null for malformed search output or an entry with no codes', async () => {
+    expect(await fetchNcdCodes(null, acupunctureInput as any)).toBeNull()
+    expect(await fetchNcdCodes({ error: 'x' }, acupunctureInput as any)).toBeNull()
+    mockFindNcdCodes.mockResolvedValue({ ...acupuncture, cpt: [], icd10: [] })
+    expect(await fetchNcdCodes({ topMatches: [null, ncdMatch('30.3.3', 'Acupuncture')] }, acupunctureInput as any)).toBeNull()
+  })
+
+  it('falls back to the dataset ids when the match has no document id', async () => {
+    mockFindNcdCodes.mockResolvedValue(acupuncture)
+    const r = await fetchNcdCodes(
+      { topMatches: [{ title: 'Acupuncture', displayId: '30.3.3' }] },
+      acupunctureInput as any,
+    )
+    expect(r).toMatchObject({ documentId: '373', displayId: '30.3.3' })
+    expect(r!.documentVersion).toBeUndefined()
+    expect(r!.url).toBeUndefined()
+  })
+})
+
+describe('ncdMatchesRequest', () => {
+  const input = (o: object) => ({ query: '', ...o }) as any
+
+  it('accepts a CPT the user supplied', () => {
+    expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'something else', cpt: ['97810'] }), 2)).toBe(true)
+  })
+
+  it('needs a shared procedure word, folding plurals', () => {
+    const heart = { ...acupuncture, title: 'Heart Transplants', cpt: [] }
+    expect(ncdMatchesRequest(heart, '', input({ treatment: 'heart transplant' }), 1)).toBe(true)
+    expect(ncdMatchesRequest(heart, '', input({ treatment: 'acupuncture' }), 0)).toBe(false)
+  })
+
+  it('accepts only the top match when the request names no procedure', () => {
+    expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee' }), 0)).toBe(true)
+    expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee' }), 1)).toBe(false)
+    expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee', cpt: ['73721'] }), 0)).toBe(false)
   })
 })

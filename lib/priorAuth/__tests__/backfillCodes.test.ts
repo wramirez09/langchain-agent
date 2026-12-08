@@ -556,3 +556,42 @@ describe("Medicare articleCodes", () => {
     expect(outputs).toHaveLength(1);
   });
 });
+
+// `ncdCodes` is the matching NCD's list from the CMS coding spreadsheets. Its
+// CPT codes carry no descriptors, so the NCD title stands in as the one
+// procedure for the specificity and request-match gates.
+describe("Medicare ncdCodes", () => {
+  const acupunctureNcd = {
+    documentType: "ncd",
+    documentId: "373",
+    documentVersion: 1,
+    displayId: "30.3.3",
+    title: "Acupuncture for Chronic Lower Back Pain (cLBP)",
+    score: 8,
+    icd10Codes: [{ code: "M54.50", description: "Low back pain, unspecified", context: "NCD 30.3.3" }],
+    cptCodes: ["97810", "97811"].map((code) => ({ code, description: "", context: "NCD 30.3.3" })),
+    sourceChangeRequest: "CR13818",
+  };
+
+  it("reads the NCD's codes, with its title as the procedure", () => {
+    const codes = extractRetrievedCodes([
+      JSON.stringify({ ncd: { topMatches: [] }, lcd: null, lca: null, ncdCodes: acupunctureNcd }),
+    ]);
+    expect(codes.cpt.map((c) => c.code)).toEqual(["97810", "97811"]);
+    expect(codes.icd10).toEqual([{ code: "M54.50", label: "Low back pain, unspecified" }]);
+    expect(codes.sourceTitle).toBe(acupunctureNcd.title);
+    expect(codes.sourceProcedures).toEqual([acupunctureNcd.title]);
+  });
+
+  it("keeps CPT descriptors as procedures when the NCD has them", () => {
+    const codes = extractRetrievedCodes([
+      JSON.stringify({
+        ncdCodes: {
+          ...acupunctureNcd,
+          cptCodes: [{ code: "97810", description: "Acupuncture, 1 or more needles", context: "" }],
+        },
+      }),
+    ]);
+    expect(codes.sourceProcedures).toEqual(["Acupuncture, 1 or more needles"]);
+  });
+});

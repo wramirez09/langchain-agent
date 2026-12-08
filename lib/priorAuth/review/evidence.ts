@@ -346,6 +346,10 @@ function ingestOne(b: Builder, msg: ToolMessageRecord): void {
       if (o?.articleCodes) {
         ingestPolicyDetail(b, o.articleCodes, `${msg.name}:articleCodes`, `mms:${b.sources.size}`)
       }
+      // The matching NCD's codes from the CMS coding spreadsheets.
+      if (o?.ncdCodes) {
+        ingestPolicyDetail(b, o.ncdCodes, `${msg.name}:ncdCodes`, `mms:${b.sources.size}`)
+      }
       return
     }
 

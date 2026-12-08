@@ -207,4 +207,27 @@ describe('buildEvidenceIndex — medicare_multi_search articleCodes', () => {
     expect(ev.byCode.get('73721')?.[0].kind).toBe('cpt')
     expect(ev.hasMedicareSource).toBe(true)
   })
+
+  it('indexes the attached NCD codes as Medicare evidence', () => {
+    const ev = buildEvidenceIndex([
+      makeToolMessage('medicare_multi_search', {
+        ncd: { query: {}, topMatches: [{ id: '373-1', title: 'Acupuncture for cLBP' }] },
+        lcd: null,
+        lca: null,
+        ncdCodes: {
+          documentType: 'ncd',
+          documentId: '373',
+          documentVersion: 1,
+          displayId: '30.3.3',
+          title: 'Acupuncture for Chronic Lower Back Pain (cLBP)',
+          icd10Codes: [{ code: 'M54.50', description: 'Low back pain, unspecified', context: 'NCD 30.3.3' }],
+          cptCodes: [{ code: '97810', description: '', context: 'NCD 30.3.3' }],
+          sourceChangeRequest: 'CR13818',
+        },
+      }),
+    ])
+    expect(ev.byCode.get('M54.50')?.[0].kind).toBe('icd10')
+    expect(ev.byCode.get('97810')?.[0].kind).toBe('cpt')
+    expect(ev.hasMedicareSource).toBe(true)
+  })
 })

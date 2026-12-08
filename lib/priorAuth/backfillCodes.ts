@@ -108,7 +108,10 @@ interface ToolMatch {
  * specificity gate then refuses an article that bills a long list of
  * procedures, exactly as it refuses a commercial catalog.
  */
-function articleCodesAsMatch(raw: unknown): ToolMatch | null {
+function articleCodesAsMatch(
+  raw: unknown,
+  { titleAsProcedure = false } = {},
+): ToolMatch | null {
   const a = raw as {
     title?: unknown;
     score?: unknown;
@@ -126,6 +129,14 @@ function articleCodesAsMatch(raw: unknown): ToolMatch | null {
   const procedures = (Array.isArray(a.cptCodes) ? a.cptCodes : [])
     .map((e) => (e as { description?: unknown })?.description)
     .filter((d): d is string => typeof d === "string" && d.trim().length > 0);
+  if (
+    titleAsProcedure &&
+    procedures.length === 0 &&
+    typeof a.title === "string" &&
+    a.title.trim()
+  ) {
+    procedures.push(a.title.trim());
+  }
   return {
     title: a.title,
     score: a.score,
@@ -165,6 +176,13 @@ export function extractRetrievedCodes(
       (parsed as { articleCodes?: unknown })?.articleCodes,
     );
     if (article) candidates.push(article);
+    // The NCD's code list. Its CPT codes come from the CMS rule sheet with no
+    // descriptors, so the NCD title — one service — is its procedure.
+    const ncd = articleCodesAsMatch(
+      (parsed as { ncdCodes?: unknown })?.ncdCodes,
+      { titleAsProcedure: true },
+    );
+    if (ncd) candidates.push(ncd);
 
     for (const match of candidates) {
       if (!match || typeof match !== "object") continue;

@@ -13,6 +13,11 @@ import type { ExtractedPolicyDetails } from "./utils/policyDetailTypes";
 import { isAnatomyWord } from "./utils/anatomy";
 import { contentTokens } from "@/lib/priorAuth/backfillCodes";
 import { selectArticleWithLlm } from "./utils/articleSelector";
+import {
+  findNcdCodes,
+  isNonCoveredGroup,
+  type NcdCodeEntry,
+} from "./utils/ncdCodeIndex";
 
 /**
  * The covered codes of the best-matching billing article, attached to the
@@ -239,6 +244,152 @@ export async function fetchArticleCodes(
   };
 }
 
+/**
+ * The CPT/HCPCS and ICD-10 codes of the matching NCD, from the CMS NCD coding
+ * spreadsheets (`data/ncdCodes.json`). The Coverage API has none, and an
+ * NCD-governed service in a state with no billing article (acupuncture,
+ * anywhere) otherwise reaches the report with no codes at all. Same object
+ * shape as `articleCodes`.
+ */
+export interface NcdCodes {
+  documentType: "ncd";
+  documentId: string;
+  documentVersion?: number;
+  /** The NCD number, e.g. "30.3.3". */
+  displayId: string;
+  title: string;
+  url?: string;
+  score?: number;
+  icd10Codes: ExtractedPolicyDetails["icd10Codes"];
+  icd10CodesNote?: string;
+  cptCodes: ExtractedPolicyDetails["cptCodes"];
+  /** The CMS change request whose spreadsheet the codes came from. */
+  sourceChangeRequest: string;
+}
+
+interface NcdMatch {
+  title?: unknown;
+  displayId?: unknown;
+  documentId?: unknown;
+  documentVersion?: unknown;
+  score?: unknown;
+  url?: unknown;
+}
+
+/** How many NCD search results are checked for a code list. */
+export const NCD_CANDIDATES = 3;
+
+/** procedureTokens with a light plural fold: "transplants" meets "transplant". */
+function procedureStems(text: string | undefined): Set<string> {
+  return new Set(
+    [...procedureTokens(text)].map((t) =>
+      t.length > 4 && t.endsWith("s") ? t.slice(0, -1) : t,
+    ),
+  );
+}
+
+/**
+ * Whether an NCD is about the requested service: it lists a CPT the user
+ * gave, or its title shares a procedure word with the treatment. A request
+ * that names neither cannot be checked, and only the top match is accepted.
+ */
+export function ncdMatchesRequest(
+  entry: NcdCodeEntry,
+  matchTitle: string,
+  input: MedicareSearchInput,
+  rank: number,
+): boolean {
+  const cpts = new Set(normalizeCodes(input.cpt).map((c) => c.toUpperCase()));
+  if (entry.cpt.some((c) => cpts.has(c.code))) return true;
+  const wanted = procedureStems(input.treatment ?? input.query);
+  if (wanted.size === 0) return cpts.size === 0 && rank === 0;
+  const title = procedureStems(`${entry.title} ${matchTitle}`);
+  return [...wanted].some((w) => title.has(w));
+}
+
+export async function fetchNcdCodes(
+  ncd: unknown,
+  input: MedicareSearchInput,
+): Promise<NcdCodes | null> {
+  const matches = (ncd as { topMatches?: unknown })?.topMatches;
+  if (!Array.isArray(matches)) return null;
+
+  for (const [rank, m] of (matches as NcdMatch[]).slice(0, NCD_CANDIDATES).entries()) {
+    if (!m || typeof m !== "object") continue;
+    let entry: NcdCodeEntry | undefined;
+    try {
+      entry = await findNcdCodes(m);
+    } catch (err: any) {
+      console.warn(`[MedicareMultiSearchTool] NCD code list unavailable: ${err?.message ?? err}`);
+      return null;
+    }
+    if (!entry) continue;
+    const matchTitle = typeof m.title === "string" ? m.title : "";
+    if (!ncdMatchesRequest(entry, matchTitle, input, rank)) continue;
+
+    // A sheet can list codes Medicare does NOT cover under the NCD; offering
+    // those as the request's codes would read as a recommendation.
+    const covered = entry.icd10.filter((c) => !isNonCoveredGroup(c.group));
+    const excluded = entry.icd10.length - covered.length;
+    const context = `NCD ${entry.ncd}`;
+    const selected = selectPolicyCodes(
+      {
+        priorAuthRequired: "UNKNOWN",
+        medicalNecessityCriteria: [],
+        icd10Codes: covered.map((c) => ({
+          code: c.code,
+          description: c.description,
+          context: c.group ? `${context} — ${c.group}` : context,
+        })),
+        cptCodes: entry.cpt.map((c) => ({
+          code: c.code,
+          description: c.description,
+          context,
+        })),
+        requiredDocumentation: [],
+        limitationsExclusions: [],
+        summary: "",
+      },
+      {
+        diagnosis: input.diagnosis,
+        treatment: input.treatment ?? input.query,
+        icd10: normalizeCodes(input.icd10),
+      },
+    );
+    if (selected.icd10Codes.length === 0 && selected.cptCodes.length === 0) {
+      continue;
+    }
+    const notes = [
+      selected.icd10CodesNote,
+      excluded > 0
+        ? `${excluded} ICD-10 codes the NCD lists as non-covered are left out.`
+        : undefined,
+    ].filter(Boolean);
+    console.log(
+      `[MedicareMultiSearchTool] NCD codes from ${entry.ncd} (${entry.sourceCr}): icd10=${selected.icd10Codes.length}/${covered.length} cpt=${selected.cptCodes.length}`,
+    );
+    return {
+      documentType: "ncd",
+      documentId:
+        typeof m.documentId === "string" || typeof m.documentId === "number"
+          ? String(m.documentId)
+          : String(entry.ncdId ?? entry.ncd),
+      ...(typeof m.documentVersion === "number"
+        ? { documentVersion: m.documentVersion }
+        : {}),
+      displayId: entry.ncd,
+      title: entry.title || matchTitle,
+      ...(typeof m.url === "string" ? { url: m.url } : {}),
+      ...(typeof m.score === "number" ? { score: m.score } : {}),
+      icd10Codes: selected.icd10Codes,
+      ...(notes.length ? { icd10CodesNote: notes.join(" ") } : {}),
+      cptCodes: selected.cptCodes,
+      sourceChangeRequest: entry.sourceCr,
+    };
+  }
+  return null;
+}
+
 // Single agent turn that runs NCD + LCD + LCA in parallel via Promise.all.
 // Replaces 2-3 sequential agent round-trips (~20-40s saved). The agent should
 // call this once instead of issuing three separate tool calls. Falls back to
@@ -253,12 +404,14 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
     "**Input fields:** same as the individual Medicare search tools (query, treatment, " +
     "diagnosis, cpt, icd10, state, maxResults). If `state` is omitted, only NCD runs " +
     "(LCD/LCA require a U.S. state).\n\n" +
-    "**Output:** `{ ncd: {...}, lcd: {...} | null, lca: {...} | null, articleCodes? }` where each section " +
+    "**Output:** `{ ncd: {...}, lcd: {...} | null, lca: {...} | null, articleCodes?, ncdCodes? }` where each section " +
     "matches the shape returned by the corresponding single-tool call. `articleCodes`, when present, " +
     "holds the covered ICD-10 and CPT/HCPCS codes (with descriptions) of the billing article chosen as " +
     "being about the requested service, already ranked for this request — use them as the request's codes. " +
     "When it is absent, no billing article for this service was found for the state: say so, and do not " +
-    "substitute codes from an article about a different service.\n\n" +
+    "substitute codes from an article about a different service. `ncdCodes`, when present, holds the " +
+    "CPT/HCPCS and covered ICD-10 codes CMS publishes for the matching NCD (same shape); it works with or " +
+    "without a state, and is the code source for services an NCD governs.\n\n" +
     "**Next step:** Use `medicare_policy_detail` with `{ documentType, documentId, documentVersion }` " +
     "from the top matches across any of the three sections.";
 
@@ -300,8 +453,12 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
       }
     };
 
+    const ncd = safeParse(ncdRaw);
     const lca = safeParse(lcaRaw);
-    const articleCodes = lca ? await fetchArticleCodes(lca, input) : null;
+    const [articleCodes, ncdCodes] = await Promise.all([
+      lca ? fetchArticleCodes(lca, input) : Promise.resolve(null),
+      ncd ? fetchNcdCodes(ncd, input) : Promise.resolve(null),
+    ]);
 
     // Back to the size the agent asked for.
     const lcaShown =
@@ -310,10 +467,11 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
         : lca;
 
     return JSON.stringify({
-      ncd: safeParse(ncdRaw),
+      ncd,
       lcd: safeParse(lcdRaw),
       lca: lcaShown,
       ...(articleCodes ? { articleCodes } : {}),
+      ...(ncdCodes ? { ncdCodes } : {}),
     });
   }
 }
