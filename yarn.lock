@@ -8498,6 +8498,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fflate@npm:^0.8.4":
+  version: 0.8.4
+  resolution: "fflate@npm:0.8.4"
+  checksum: 9097ef7c15d3cc290827f94846c047f5e1a925dc797d6117c43aafca9d147fb8738ffe8373ac4b1896f4ea78fdeb7a5495800178ba43d04ea544301c8a92e177
+  languageName: node
+  linkType: hard
+
 "file-entry-cache@npm:^8.0.0":
   version: 8.0.0
   resolution: "file-entry-cache@npm:8.0.0"
@@ -10667,6 +10674,7 @@ __metadata:
     eslint-config-next: 16.3.3
     eslint-config-prettier: ^10.1.8
     eslint-plugin-prettier: ^5.5.3
+    fflate: ^0.8.4
     form-data: ^4.0.4
     framer-motion: ^12.23.12
     fs: ^0.0.1-security
