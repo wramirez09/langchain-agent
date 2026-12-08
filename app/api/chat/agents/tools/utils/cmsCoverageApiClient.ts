@@ -10,13 +10,19 @@ import { ExtractedPolicyDetails } from "./policyDetailTypes";
  *   - NCD detail:    /v1/data/ncd?ncdid={id}&ncdver={ver}        — no auth
  *   - LCD detail:    /v1/data/lcd?lcdid={id}&ver={ver}           — Bearer
  *   - Article:       /v1/data/article?articleid={id}&ver={ver}   — Bearer
+ *   - Article codes: /v1/data/article/icd10-covered?articleid=&ver=  — Bearer
+ *                    /v1/data/article/hcpc-code?articleid=&ver=      — Bearer
  *
  * NCD responses are text-heavy and HTML-encoded (`&lt;p&gt;…`); they don't
  * carry structured code lists. LCD responses are richer (diagnoses_support,
- * doc_reqs, etc.). Article responses carry coverage text in `description`
- * and `cms_cov_policy` only — no separate code-list endpoint exists, so
- * codes are regex-extracted from the body text. The mapper produces the
- * shared ExtractedPolicyDetails wire shape regardless of source.
+ * doc_reqs, etc.). An article's body (`description`, `cms_cov_policy`) rarely
+ * names a code: its covered ICD-10 and CPT/HCPCS lists live on the two
+ * code-list endpoints above, one row per code with its descriptor. Article
+ * 56729 (MRI of the head and neck) has 1,060 covered ICD-10 rows and three
+ * CPT rows there and none in its body — which is why every Medicare screening
+ * used to come back with empty code lists. The body is still regex-scanned
+ * for codes the lists might not carry. The mappers produce the shared
+ * ExtractedPolicyDetails wire shape regardless of source.
  */
 
 const CMS_API_BASE = "https://api.coverage.cms.gov/v1";
@@ -302,6 +308,73 @@ function mapArticle(payload: any): ExtractedPolicyDetails {
   };
 }
 
+/* ----------------------------------------------------------------------
+ * Article code lists — fetched alongside the article, best-effort
+ * --------------------------------------------------------------------*/
+
+type CodeList = ExtractedPolicyDetails["icd10Codes"];
+
+/** One `article/icd10-covered` row → a covered diagnosis code. */
+function mapIcd10Row(row: any): CodeList[number] | null {
+  const code = typeof row?.icd10_code_id === "string" ? row.icd10_code_id.trim() : "";
+  if (!code) return null;
+  return {
+    code,
+    description: stripHtml(String(row?.description ?? "")),
+    context: "covered diagnosis (article code list)",
+  };
+}
+
+/** One `article/hcpc-code` row → a covered procedure code. */
+function mapHcpcRow(row: any): CodeList[number] | null {
+  const code = typeof row?.hcpc_code_id === "string" ? row.hcpc_code_id.trim() : "";
+  if (!code) return null;
+  return {
+    code,
+    description: stripHtml(String(row?.long_description ?? row?.short_description ?? "")),
+    context: "covered procedure code (article code list)",
+  };
+}
+
+/**
+ * Structured codes first (they carry descriptors), then any code the body
+ * text mentions that the lists did not — deduped by code.
+ */
+function mergeCodes(structured: CodeList, fromText: CodeList): CodeList {
+  const seen = new Set(structured.map((c) => c.code));
+  return [...structured, ...fromText.filter((c) => !seen.has(c.code))];
+}
+
+async function fetchArticleCodeList(
+  path: string,
+  documentId: string,
+  documentVersion: number,
+  token: string | undefined,
+  mapRow: (row: any) => CodeList[number] | null,
+): Promise<CodeList> {
+  const url = `${CMS_API_BASE}${path}?articleid=${encodeURIComponent(
+    documentId,
+  )}&ver=${encodeURIComponent(String(documentVersion))}`;
+  try {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetchWithTimeout(url, { method: "GET", headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    const payload = await res.json();
+    const rows: unknown[] = Array.isArray(payload?.data) ? payload.data : [];
+    return rows.map(mapRow).filter((c): c is CodeList[number] => c !== null);
+  } catch (err: any) {
+    // Best-effort: the article's criteria are still worth returning without
+    // its code list, so a failure here never fails the document.
+    console.warn(
+      `[CmsCoverageApiClient] ${path} failed for article ${documentId} v${documentVersion}: ${
+        err?.message ?? err
+      }`,
+    );
+    return [];
+  }
+}
+
 function detectPriorAuth(
   text: string,
 ): ExtractedPolicyDetails["priorAuthRequired"] {
@@ -420,6 +493,14 @@ async function fetchDetail(
   }
 
   const mapped = spec.mapper(payload);
+  if (type === "article") {
+    const [icd10, cpt] = await Promise.all([
+      fetchArticleCodeList("/data/article/icd10-covered", documentId, documentVersion, token, mapIcd10Row),
+      fetchArticleCodeList("/data/article/hcpc-code", documentId, documentVersion, token, mapHcpcRow),
+    ]);
+    mapped.icd10Codes = mergeCodes(icd10, mapped.icd10Codes);
+    mapped.cptCodes = mergeCodes(cpt, mapped.cptCodes);
+  }
   console.log(
     `[CmsCoverageApiClient] Fetched ${type} ${documentId} v${documentVersion} in ${
       nowMs() - start

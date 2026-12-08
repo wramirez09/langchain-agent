@@ -65,6 +65,32 @@ describe('medicarePolicyDetailTool', () => {
     expect(fetchArticle).toHaveBeenCalledWith('A12', 2)
   })
 
+  it('trims a long ICD-10 list to the codes that fit the request', async () => {
+    const longList = [
+      ...Array.from({ length: 50 }, (_, i) => ({
+        code: `A18.${i}`,
+        description: `Tuberculosis variant ${i}`,
+        context: 'covered diagnosis (article code list)',
+      })),
+      { code: 'M25.561', description: 'Pain in right knee', context: 'covered diagnosis (article code list)' },
+    ]
+    fetchArticle.mockResolvedValue({ ...sampleDetails, icd10Codes: longList })
+    const input = { documentType: 'article', documentId: 'A-trim', documentVersion: 1 }
+
+    const ranked = JSON.parse(
+      await medicarePolicyDetailTool._call({ ...input, diagnosis: 'knee pain' } as any),
+    )
+    expect(ranked.icd10Codes.map((c: any) => c.code)).toEqual(['M25.561'])
+    expect(ranked.icd10CodesNote).toMatch(/Showing 1 of 51/)
+
+    // Same document, different request: served from the untrimmed cache and
+    // ranked again, not replayed with the first request's codes.
+    const unranked = JSON.parse(await medicarePolicyDetailTool._call(input as any))
+    expect(fetchArticle).toHaveBeenCalledTimes(1)
+    expect(unranked.icd10Codes).toHaveLength(25)
+    expect(unranked.icd10CodesNote).toMatch(/no diagnosis was given/)
+  })
+
   it('returns JSON error shape on client failure', async () => {
     fetchNcd.mockRejectedValue(new Error('boom'))
     const out = await medicarePolicyDetailTool._call({

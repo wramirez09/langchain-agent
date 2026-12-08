@@ -3,6 +3,7 @@ import { StructuredTool } from "@langchain/core/tools";
 import { cache, TTL } from "@/lib/cache";
 import { cmsCoverageApiClient } from "./utils/cmsCoverageApiClient";
 import { MedicarePolicyDetailInputSchema as inputSchema } from "./utils/policyDetailTypes";
+import { selectPolicyCodes } from "./utils/selectPolicyCodes";
 
 // Negative-result TTL: when a fetch fails (404, malformed input, etc.) the
 // agent must not retry the same (type,id,version) inside the same run. The
@@ -25,7 +26,10 @@ function positiveCacheKey(
   id: string,
   version: number,
 ): string {
-  return `cms-detail:${type}:${id}:${version}`;
+  // Distinct from the client's `cms-detail:` key. That key holds the mapped
+  // object; this one holds the tool's full JSON string. They used to share a
+  // key, so whichever wrote last decided what the other read back.
+  return `cms-detail-tool:${type}:${id}:${version}`;
 }
 
 // In-flight dedupe: when two concurrent agent turns ask for the same
@@ -43,13 +47,40 @@ class MedicarePolicyDetailTool extends StructuredTool<typeof inputSchema> {
     "Use this tool for any CMS-hosted Medicare policy (NCD, LCD, Article). " +
     "Do NOT use `policy_content_extractor` for CMS URLs — only use that for MAC contractor URLs " +
     "(Noridian, Palmetto, NGS, Novitas, WPS, FCSO, CGS).\n\n" +
-    "**Input:** `{ documentType: \"ncd\" | \"lcd\" | \"article\", documentId, documentVersion }` — " +
-    "use the values returned by `ncd_coverage_search`, `local_lcd_search`, or " +
-    "`local_coverage_article_search` on each `topMatches[]` entry.\n\n" +
+    "**Input:** `{ documentType: \"ncd\" | \"lcd\" | \"article\", documentId, documentVersion, " +
+    "diagnosis?, treatment?, icd10? }` — take the first three from a `topMatches[]` entry of " +
+    "`medicare_multi_search` (or `ncd_coverage_search`, `local_lcd_search`, " +
+    "`local_coverage_article_search`); pass the request's diagnosis, treatment, and any " +
+    "user-supplied ICD-10 codes so a long code list is ranked for this request.\n\n" +
     "**Output:** JSON with priorAuthRequired, medicalNecessityCriteria, icd10Codes, cptCodes, " +
-    "requiredDocumentation, limitationsExclusions, and summary — same shape as policy_content_extractor.";
+    "requiredDocumentation, limitationsExclusions, and summary — same shape as policy_content_extractor. " +
+    "When `icd10CodesNote` is present, the ICD-10 list was trimmed; it says how.";
 
   async _call(input: z.infer<typeof inputSchema>): Promise<string> {
+    const full = await this.fetchFull(input);
+    let parsed: any;
+    try {
+      parsed = JSON.parse(full);
+    } catch {
+      return full;
+    }
+    if (parsed?.error) return full;
+
+    const selected = selectPolicyCodes(parsed, {
+      diagnosis: input.diagnosis,
+      treatment: input.treatment,
+      icd10: input.icd10,
+    });
+    if (selected === parsed) return full;
+    const out = JSON.stringify(selected);
+    console.log(
+      `[MedicarePolicyDetailTool] ${input.documentType} ${input.documentId}: icd10 ${parsed.icd10Codes.length} -> ${selected.icd10Codes.length} (${out.length} chars)`,
+    );
+    return out;
+  }
+
+  /** Full, untrimmed tool output for one document — cached and deduped. */
+  private async fetchFull(input: z.infer<typeof inputSchema>): Promise<string> {
     const { documentType, documentId, documentVersion } = input;
     const start = Date.now();
 

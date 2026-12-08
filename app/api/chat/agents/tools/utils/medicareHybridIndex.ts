@@ -2,6 +2,7 @@ import { cache, TTL } from "@/lib/cache";
 import { BM25Index, buildBm25Index, bm25Score } from "@/lib/bm25";
 import { cosine, embedMany, embedQuery, EMBEDDING_DIMS } from "@/lib/embeddings";
 import { normalizeText, tokenize } from "@/lib/text";
+import { bodyRegions, regionFit } from "./anatomy";
 
 // CMS list endpoints only return title + display ID per record, so the
 // hybrid index is built over that. Body text is fetched separately via
@@ -78,6 +79,15 @@ export interface HybridScoreInput {
 //         + 5 if displayId is substring of query
 //         + 2 if state appears in raw.state_description (LCD/LCA only)
 //         + 1 per CPT/ICD-10 token whose digits appear in the title
+//   then the body-region check (see ./anatomy):
+//         + 3   title names the request's body region
+//         × 0.4 title names only other regions ("Head and Neck" for a knee)
+// Imaging titles differ only in the body part, which neither the embedding
+// nor BM25 weighs heavily, so without this a knee MRI request ranked the
+// head-and-neck billing article first.
+export const REGION_MATCH_BOOST = 3;
+export const REGION_MISMATCH_FACTOR = 0.4;
+
 export async function scoreHybrid(
   index: HybridIndex,
   input: HybridScoreInput,
@@ -100,6 +110,7 @@ export async function scoreHybrid(
   const codeTokens = new Set(
     [...input.cptCodes, ...input.icd10Codes].map((c) => c.toLowerCase()),
   );
+  const requestRegions = bodyRegions(queryText);
 
   const out: ScoredHybrid[] = [];
   for (let i = 0; i < index.docs.length; i++) {
@@ -155,6 +166,17 @@ export async function scoreHybrid(
       if (codeHits > 0) {
         score += codeHits;
         matchedOn.push(`codes:${codeHits}`);
+      }
+    }
+
+    if (score > 0 && requestRegions.size > 0) {
+      const fit = regionFit(requestRegions, bodyRegions(doc.title));
+      if (fit === "match") {
+        score += REGION_MATCH_BOOST;
+        matchedOn.push("anatomy:match");
+      } else if (fit === "mismatch") {
+        score *= REGION_MISMATCH_FACTOR;
+        matchedOn.push("anatomy:mismatch");
       }
     }
 

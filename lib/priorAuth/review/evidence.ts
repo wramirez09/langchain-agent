@@ -341,6 +341,11 @@ function ingestOne(b: Builder, msg: ToolMessageRecord): void {
       for (const key of ['ncd', 'lcd', 'lca']) {
         if (o?.[key]) ingestMedicareSearch(b, o[key], `${msg.name}:${key}`)
       }
+      // The billing article's covered codes, attached by the tool itself —
+      // same object shape as medicare_policy_detail output.
+      if (o?.articleCodes) {
+        ingestPolicyDetail(b, o.articleCodes, `${msg.name}:articleCodes`, `mms:${b.sources.size}`)
+      }
       return
     }
 
