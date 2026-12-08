@@ -15,6 +15,24 @@ describe('AGENT_SYSTEM_CONTENT', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/policy_content_extractor/)
   })
 
+  it('asks for the guideline set instead of guessing when chat omits it', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/If `Guidelines` is missing, ask before searching/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/do NOT guess and do NOT call any tools/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/Should I check Medicare or Commercial guidelines/)
+  })
+
+  it('lets a clarifying question through the JSON-only artifact rule', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/ONLY exception is a clarifying question/)
+  })
+
+  it('scopes policy_content_extractor to Medicare non-CMS URLs only', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/It is a Medicare-only tool/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/never for Commercial results/)
+    // The old catch-all ("For any policies, guidelines, or articles found")
+    // contradicted Step 3 and the Commercial rule.
+    expect(AGENT_SYSTEM_CONTENT).not.toMatch(/For any policies, guidelines, or articles found/)
+  })
+
   it('keeps commercial source confidentiality rules', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Commercial Guidelines Confidentiality/)
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Never mention tool names, URLs/)
@@ -48,6 +66,8 @@ describe('CHAT_SYSTEM_CONTENT', () => {
     /Reconcile to the MOST SPECIFIC criteria/,
     /Scope codes to the requested procedure/,
     /Scoping NEVER empties the code lists/,
+    /If `Guidelines` is missing, ask before searching/,
+    /It is a Medicare-only tool/,
   ]
 
   it.each(researchRules)('carries the same research rule as /agents: %s', (rule) => {

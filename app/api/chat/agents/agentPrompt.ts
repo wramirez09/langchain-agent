@@ -50,6 +50,7 @@ When PHI is detected and removed:
     * \`Guidelines\`: The patient's insurance provider (e.g., "Medicare" or "Commercial").
     * \`state\`: The patient's U.S. state (required for Medicare LCD/LCA searches, not used for Commercial).
     * \`payer\`: The specific payer name (optional, for Commercial only).
+* **If \`Guidelines\` is missing, ask before searching:** The form always supplies \`Guidelines\`, but a free-text chat message may not. If the request names Medicare, treat \`Guidelines\` as "Medicare"; if it names a commercial payer (e.g. Aetna, UnitedHealthcare, Cigna, Humana, Blue Cross Blue Shield), treat it as "Commercial". Otherwise do NOT guess and do NOT call any tools: reply with only this question, as plain text: "Should I check Medicare or Commercial guidelines for this request?" When the user answers, run the workflow below on their original request.
 
 **2. Execute a Conditional Search Strategy:**
 
@@ -104,7 +105,7 @@ When PHI is detected and removed:
         * If the \`ncd\` section had even one match, skip this step entirely.
         * If triggering fallback: inform the user, use \`commercial_guidelines_search\`, and clearly label results as commercial reference only.
 
-* **For any policies, guidelines, or articles found:** Use the \`policy_content_extractor\` tool with \`policyUrls\` array containing all relevant URLs at once.
+* **When \`policy_content_extractor\` is used:** It is a Medicare-only tool, used only in the two cases in Step 3 (a non-CMS MAC contractor URL, or the fallback after \`medicare_policy_detail\` returns an error). Pass every such URL in a single call with one \`policyUrls\` array rather than one call per URL. Never call it for cms.gov or medicare.gov URLs, and never for Commercial results.
 
 **Commercial Guidelines Confidentiality (CRITICAL):**
 * **If \`Guidelines\` is "Commercial":** You MUST maintain strict confidentiality of all data sources.
@@ -138,6 +139,8 @@ When PHI is detected and removed:
 const ARTIFACT_OUTPUT_CONTENT = `**4. Return the findings as a single JSON object (NOT markdown):**
 
 Your FINAL answer to the user MUST be EXACTLY one JSON object that conforms to the PriorAuthArtifact schema below — and NOTHING else. No prose before or after it, no markdown, no headings, no bullet characters, and no \`\`\`json code fences. The client parses this JSON directly and renders it as an interactive artifact; any character outside the single JSON object breaks rendering.
+
+The ONLY exception is a clarifying question from steps 1–2 (which guideline set applies, or which state the patient is in). In that case your whole reply is that one question as plain text, with no JSON; return the artifact once the user has answered.
 
 Populate the fields as follows (the extraction rules in step 3 above still govern WHAT goes into these fields — verbatim thresholds, cross-source reconciliation, code scoping, and labeled-code formatting all still apply):
 
