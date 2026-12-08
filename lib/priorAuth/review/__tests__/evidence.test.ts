@@ -185,3 +185,26 @@ describe('buildEvidenceIndex — robustness', () => {
     expect(ev.truncated).toBe(true)
   })
 })
+
+describe('buildEvidenceIndex — medicare_multi_search articleCodes', () => {
+  it('indexes the attached billing-article codes as Medicare evidence', () => {
+    const ev = buildEvidenceIndex([
+      makeToolMessage('medicare_multi_search', {
+        ncd: { query: {}, topMatches: [] },
+        lcd: null,
+        lca: { query: {}, topMatches: [{ id: '57092-3', title: 'MRI of the Lower Extremities' }] },
+        articleCodes: {
+          documentType: 'article',
+          documentId: '57092',
+          documentVersion: 3,
+          title: 'MRI of the Lower Extremities',
+          icd10Codes: [{ code: 'M25.561', description: 'Pain in right knee', context: 'covered diagnosis (article code list)' }],
+          cptCodes: [{ code: '73721', description: 'MRI any joint of lower extremity', context: 'covered procedure code (article code list)' }],
+        },
+      }),
+    ])
+    expect(ev.byCode.get('M25.561')?.[0].kind).toBe('icd10')
+    expect(ev.byCode.get('73721')?.[0].kind).toBe('cpt')
+    expect(ev.hasMedicareSource).toBe(true)
+  })
+})

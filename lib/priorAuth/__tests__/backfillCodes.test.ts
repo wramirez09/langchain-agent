@@ -473,3 +473,86 @@ describe('parseLabeledCode — separator spacing', () => {
     })
   })
 })
+
+// medicare_multi_search attaches the best-matching billing article's covered
+// codes as `articleCodes`. Before it did, nothing on the Medicare path carried
+// codes, and production logged "Code repair skipped: no-codes-retrieved" on
+// every Medicare screening.
+describe("Medicare articleCodes", () => {
+  const kneeArticle = (cptCount = 2) => ({
+    documentType: "article",
+    documentId: "57092",
+    documentVersion: 3,
+    title: "Billing and Coding: MRI of the Lower Extremities",
+    score: 9.1,
+    icd10Codes: [
+      { code: "M25.561", description: "Pain in right knee", context: "covered diagnosis (article code list)" },
+      { code: "M23.8X1", description: "Other internal derangements of right knee", context: "covered diagnosis (article code list)" },
+    ],
+    cptCodes: Array.from({ length: cptCount }, (_, i) => ({
+      code: `7372${i}`,
+      description: `MRI any joint of lower extremity, variant ${i}`,
+      context: "covered procedure code (article code list)",
+    })),
+  });
+
+  const multiSearch = (articleCodes?: unknown) =>
+    JSON.stringify({
+      ncd: { topMatches: [{ id: "177-6", title: "MRI", score: 7 }] },
+      lcd: { topMatches: [] },
+      lca: { topMatches: [{ id: "57092-3", title: "Billing and Coding: MRI of the Lower Extremities", score: 9.1 }] },
+      ...(articleCodes ? { articleCodes } : {}),
+    });
+
+  const medicareArtifact = (): PartialPriorAuthArtifact => ({
+    kind: "prior-auth-summary",
+    title: "Prior Authorization Summary for MRI of the knee",
+    guidelineBasis: "medicare",
+    requestOverview: {
+      treatment: "Magnetic Resonance Imaging (MRI) of the knee",
+      diagnosis: "Knee pain for over 4 weeks with knee locking",
+      cpt: [],
+      icd10: [],
+      medicalHistory: "",
+      keyFindings: [],
+    },
+    relevantCodes: { cpt: [], icd10: [] },
+  });
+
+  it("reads the article's codes as labeled codes, with CPT descriptors as its procedures", () => {
+    const codes = extractRetrievedCodes([multiSearch(kneeArticle())]);
+    expect(codes.icd10).toEqual([
+      { code: "M25.561", label: "Pain in right knee" },
+      { code: "M23.8X1", label: "Other internal derangements of right knee" },
+    ]);
+    expect(codes.cpt.map((c) => c.code)).toEqual(["73720", "73721"]);
+    expect(codes.sourceTitle).toBe("Billing and Coding: MRI of the Lower Extremities");
+    expect(codes.sourceProcedures).toHaveLength(2);
+  });
+
+  it("fills an empty Medicare artifact's Relevant Codes", () => {
+    const codes = extractRetrievedCodes([multiSearch(kneeArticle())]);
+    const { artifact, filled } = backfillArtifactCodes(medicareArtifact(), codes);
+    expect(filled).toEqual(["relevantCodes.cpt", "relevantCodes.icd10"]);
+    expect(artifact.relevantCodes?.icd10?.[0].code).toBe("M25.561");
+    expect(artifact.relevantCodes?.icd10Note).toBe(BACKFILL_NOTE);
+  });
+
+  it("is still empty when the search attached no article codes", () => {
+    expect(extractRetrievedCodes([multiSearch()])).toEqual(EMPTY_RETRIEVED_CODES);
+  });
+
+  it("refuses an article billing more procedures than the specificity ceiling", () => {
+    const codes = extractRetrievedCodes([multiSearch(kneeArticle(MAX_SOURCE_PROCEDURES + 1))]);
+    expect(backfillArtifactCodes(medicareArtifact(), codes).skipped).toBe("source-not-specific");
+  });
+
+  it("is collected as a code-bearing tool output", () => {
+    const toolMsg = (name: string, content: string) => ({ _getType: () => "tool", name, content });
+    const outputs = collectToolOutputs([
+      toolMsg("medicare_multi_search", multiSearch(kneeArticle())),
+      toolMsg("ncd_coverage_search", "{}"),
+    ]);
+    expect(outputs).toHaveLength(1);
+  });
+});

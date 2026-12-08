@@ -98,12 +98,53 @@ interface ToolMatch {
 }
 
 /**
- * Pick the single best-scoring match across every commercial-search call in
- * the run and return its code arrays.
+ * `medicare_multi_search`'s `articleCodes` — the best-matching billing
+ * article's covered codes, as `{code, description}` objects — reshaped into
+ * a commercial-style match so one picker and one set of gates serve both.
+ *
+ * Medicare articles have no `procedures` list. Their covered CPT/HCPCS
+ * descriptors are the closest equivalent — "MRI any joint of lower extremity"
+ * is the procedure the article is about — so they stand in for it, and the
+ * specificity gate then refuses an article that bills a long list of
+ * procedures, exactly as it refuses a commercial catalog.
+ */
+function articleCodesAsMatch(raw: unknown): ToolMatch | null {
+  const a = raw as {
+    title?: unknown;
+    score?: unknown;
+    cptCodes?: unknown;
+    icd10Codes?: unknown;
+  };
+  if (!a || typeof a !== "object") return null;
+  const asLabeled = (v: unknown): string[] =>
+    (Array.isArray(v) ? v : []).flatMap((e) => {
+      const o = e as { code?: unknown; description?: unknown };
+      if (!o || typeof o.code !== "string" || !o.code.trim()) return [];
+      const desc = typeof o.description === "string" ? o.description.trim() : "";
+      return [desc ? `${o.code.trim()} — ${desc}` : o.code.trim()];
+    });
+  const procedures = (Array.isArray(a.cptCodes) ? a.cptCodes : [])
+    .map((e) => (e as { description?: unknown })?.description)
+    .filter((d): d is string => typeof d === "string" && d.trim().length > 0);
+  return {
+    title: a.title,
+    score: a.score,
+    procedures,
+    cptCodes: asLabeled(a.cptCodes),
+    icd10Codes: asLabeled(a.icd10Codes),
+  };
+}
+
+/**
+ * Pick the single best-scoring match across every code-bearing tool output in
+ * the run — commercial-search `topMatches`, and the billing article that
+ * `medicare_multi_search` attaches as `articleCodes` — and return its codes.
  *
  * One document, not a union of all of them: the top match is the document the
  * request is actually about, and pooling codes across lower-ranked matches
- * would attach unrelated procedures to the request.
+ * would attach unrelated procedures to the request. A run is Medicare or
+ * commercial (commercial fallback only runs when Medicare found nothing), so
+ * the two score scales do not compete in practice.
  */
 export function extractRetrievedCodes(
   toolOutputs: readonly string[],
@@ -117,10 +158,15 @@ export function extractRetrievedCodes(
     } catch {
       continue;
     }
+    const candidates: ToolMatch[] = [];
     const matches = (parsed as { topMatches?: unknown })?.topMatches;
-    if (!Array.isArray(matches)) continue;
+    if (Array.isArray(matches)) candidates.push(...(matches as ToolMatch[]));
+    const article = articleCodesAsMatch(
+      (parsed as { articleCodes?: unknown })?.articleCodes,
+    );
+    if (article) candidates.push(article);
 
-    for (const match of matches as ToolMatch[]) {
+    for (const match of candidates) {
       if (!match || typeof match !== "object") continue;
       const score = typeof match.score === "number" ? match.score : -Infinity;
       const hasCodes =
@@ -439,7 +485,11 @@ export function splitCodePatch(text: string): {
 }
 
 /** Tool names whose output carries per-document code arrays. */
-const CODE_BEARING_TOOLS = new Set(["commercial_guidelines_search"]);
+const CODE_BEARING_TOOLS = new Set([
+  "commercial_guidelines_search",
+  // via `articleCodes`
+  "medicare_multi_search",
+]);
 
 /**
  * Every tool whose output the review gate can read as evidence.

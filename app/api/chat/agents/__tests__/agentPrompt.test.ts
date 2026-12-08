@@ -38,6 +38,11 @@ describe('AGENT_SYSTEM_CONTENT', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Prefer an LCA \("article"\)/)
   })
 
+  it('tells the agent to use the codes medicare_multi_search attaches', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/when the output has an `articleCodes` object/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/never report "no codes" when it is present/)
+  })
+
   it('tells the agent to skip Medicare matches for a different body region', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Do NOT select a match whose `matchedOn` contains "anatomy:mismatch"/)
   })
