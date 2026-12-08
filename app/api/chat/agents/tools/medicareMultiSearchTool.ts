@@ -12,6 +12,7 @@ import { selectPolicyCodes } from "./utils/selectPolicyCodes";
 import type { ExtractedPolicyDetails } from "./utils/policyDetailTypes";
 import { isAnatomyWord } from "./utils/anatomy";
 import { contentTokens } from "@/lib/priorAuth/backfillCodes";
+import { selectArticleWithLlm } from "./utils/articleSelector";
 
 /**
  * The covered codes of the best-matching billing article, attached to the
@@ -33,6 +34,10 @@ export interface ArticleCodes {
   icd10Codes: ExtractedPolicyDetails["icd10Codes"];
   icd10CodesNote?: string;
   cptCodes: ExtractedPolicyDetails["cptCodes"];
+  /** "model" when the article selector chose it, "rules" for the fallback */
+  selectedBy: "model" | "rules";
+  /** the selector's one-sentence reason, when the model chose */
+  selectionReason?: string;
 }
 
 interface LcaMatch {
@@ -44,11 +49,21 @@ interface LcaMatch {
   matchedOn?: unknown;
 }
 
-/** Procedure abbreviations, so "MRI knee" meets "Magnetic Resonance Imaging". */
+/**
+ * Imaging modalities, rewritten to one token each BEFORE tokenizing, so "MRI
+ * knee" meets "Magnetic Resonance Imaging" and the spelled-out words never
+ * match on their own. Without the rewrite "magnetic" alone tied a knee MRI to
+ * "Transcranial Magnetic Stimulation". Order matters: the more specific forms
+ * come first. MR-guided procedures are not imaging studies ("MRgFUS" is a
+ * focused-ultrasound ablation), and MRA is a different study from MRI.
+ */
 const MODALITIES: Array<[RegExp, string]> = [
-  [/\b(mri|mra|magnetic resonance)\b/, "mri"],
-  [/\b(ct|cta|computed tomography)\b/, "ct"],
-  [/\b(pet|positron emission)\b/, "pet"],
+  [/\b(magnetic resonance|mr|mri)[\s-]*(image[\s-]*)?guided\b|\bmrgfus\b/g, " mrguided "],
+  [/\bmagnetic resonance angiograph(y|ic)\b|\bmra\b/g, " mra "],
+  [/\bmagnetic resonance( imaging| image)?\b|\bmri\b/g, " mri "],
+  [/\bcomputed tomography angiograph(y|ic)\b|\bcta\b/g, " cta "],
+  [/\bcomputed tomography\b|\bct\b/g, " ctscan "],
+  [/\bpositron emission tomography\b|\bpet\b/g, " petscan "],
 ];
 
 /** Words in article titles and requests that say nothing about the procedure. */
@@ -59,33 +74,39 @@ const NOT_A_PROCEDURE = new Set([
 
 /**
  * The words of `text` that name a procedure: content words minus body parts,
- * plus a canonical token for an imaging modality however it is spelled.
+ * with each imaging modality reduced to a single token.
  */
 export function procedureTokens(text: string | undefined): Set<string> {
-  const lower = (text ?? "").toLowerCase();
-  const out = new Set(
-    [...contentTokens(lower)].filter(
+  let s = ` ${(text ?? "").toLowerCase()} `;
+  for (const [re, token] of MODALITIES) s = s.replace(re, token);
+  return new Set(
+    [...contentTokens(s)].filter(
       (w) => !isAnatomyWord(w) && !NOT_A_PROCEDURE.has(w),
     ),
   );
-  for (const [re, token] of MODALITIES) if (re.test(lower)) out.add(token);
-  return out;
 }
 
+/** CMS publishes comment responses as articles; they carry no billing codes. */
+const COMMENT_RESPONSE = /^\s*response to comments\b/i;
+
+/** How many LCA search results the article selector chooses among. */
+export const ARTICLE_CANDIDATES = 15;
+
+const titleOf = (m: LcaMatch): string => (typeof m.title === "string" ? m.title : "");
+
 /**
- * First LCA match with a usable id that is about this procedure and not about
- * another body region.
- *
- * The body-region check alone let "Knee Orthoses - Policy Article" (knee-brace
- * L-codes) stand in for a knee MRI: it shares the knee and nothing else. So
- * when the treatment names a procedure, the title has to name it too. A
- * treatment with no procedure words cannot be checked and is not refused.
+ * LCA matches that could supply codes: a usable id and version, not a comment
+ * response, not about another body region. In search-rank order.
  */
-export function pickArticle(lca: unknown, treatment?: string): LcaMatch | null {
+export function articleCandidates(
+  lca: unknown,
+  limit = ARTICLE_CANDIDATES,
+): LcaMatch[] {
   const matches = (lca as { topMatches?: unknown })?.topMatches;
-  if (!Array.isArray(matches)) return null;
-  const wanted = procedureTokens(treatment);
+  if (!Array.isArray(matches)) return [];
+  const out: LcaMatch[] = [];
   for (const m of matches as LcaMatch[]) {
+    if (out.length >= limit) break;
     if (!m || typeof m !== "object") continue;
     const mismatch =
       Array.isArray(m.matchedOn) && m.matchedOn.includes("anatomy:mismatch");
@@ -94,8 +115,26 @@ export function pickArticle(lca: unknown, treatment?: string): LcaMatch | null {
     if (typeof m.documentVersion !== "number" || !Number.isFinite(m.documentVersion)) {
       continue;
     }
+    if (COMMENT_RESPONSE.test(titleOf(m))) continue;
+    out.push(m);
+  }
+  return out;
+}
+
+/**
+ * The deterministic fallback when the article selector is unavailable: first
+ * candidate whose title names the requested procedure.
+ *
+ * The body-region check alone let "Knee Orthoses - Policy Article" (knee-brace
+ * L-codes) stand in for a knee MRI: it shares the knee and nothing else. So
+ * when the treatment names a procedure, the title has to name it too. A
+ * treatment with no procedure words cannot be checked and is not refused.
+ */
+export function pickArticle(lca: unknown, treatment?: string): LcaMatch | null {
+  const wanted = procedureTokens(treatment);
+  for (const m of articleCandidates(lca, Infinity)) {
     if (wanted.size > 0) {
-      const title = procedureTokens(typeof m.title === "string" ? m.title : "");
+      const title = procedureTokens(titleOf(m));
       if (![...wanted].some((w) => title.has(w))) continue;
     }
     return m;
@@ -103,17 +142,57 @@ export function pickArticle(lca: unknown, treatment?: string): LcaMatch | null {
   return null;
 }
 
-export async function fetchArticleCodes(
+/**
+ * Choose the article: the model when it answers, the rules when it cannot.
+ * `null` means no article is about the requested service.
+ */
+async function chooseArticle(
   lca: unknown,
   input: MedicareSearchInput,
-): Promise<ArticleCodes | null> {
-  const match = pickArticle(lca, input.treatment ?? input.query);
+): Promise<{ match: LcaMatch; selectedBy: "model" | "rules"; reason?: string } | null> {
+  const treatment = input.treatment ?? input.query;
+  const candidates = articleCandidates(lca);
+  if (candidates.length === 0) {
+    console.log("[MedicareMultiSearchTool] No candidate billing articles");
+    return null;
+  }
+
+  const choice = await selectArticleWithLlm(
+    candidates.map((m) => ({ documentId: m.documentId as string, title: titleOf(m) })),
+    { treatment, diagnosis: input.diagnosis },
+  );
+
+  if (choice) {
+    if (choice.documentId === null) {
+      console.log(
+        `[MedicareMultiSearchTool] Article selector: none of ${candidates.length} articles is about the requested service`,
+      );
+      return null;
+    }
+    const match = candidates.find((m) => m.documentId === choice.documentId)!;
+    console.log(
+      `[MedicareMultiSearchTool] Article selector chose ${choice.documentId} of ${candidates.length} candidates`,
+    );
+    return { match, selectedBy: "model", reason: choice.reason };
+  }
+
+  const match = pickArticle({ topMatches: candidates }, treatment);
   if (!match) {
     console.log(
       "[MedicareMultiSearchTool] No billing article matches the requested procedure",
     );
     return null;
   }
+  return { match, selectedBy: "rules" };
+}
+
+export async function fetchArticleCodes(
+  lca: unknown,
+  input: MedicareSearchInput,
+): Promise<ArticleCodes | null> {
+  const chosen = await chooseArticle(lca, input);
+  if (!chosen) return null;
+  const { match } = chosen;
   const documentId = match.documentId as string;
   const documentVersion = match.documentVersion as number;
 
@@ -155,6 +234,8 @@ export async function fetchArticleCodes(
     icd10Codes: selected.icd10Codes,
     ...(selected.icd10CodesNote ? { icd10CodesNote: selected.icd10CodesNote } : {}),
     cptCodes: selected.cptCodes,
+    selectedBy: chosen.selectedBy,
+    ...(chosen.reason ? { selectionReason: chosen.reason } : {}),
   };
 }
 
@@ -174,8 +255,10 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
     "(LCD/LCA require a U.S. state).\n\n" +
     "**Output:** `{ ncd: {...}, lcd: {...} | null, lca: {...} | null, articleCodes? }` where each section " +
     "matches the shape returned by the corresponding single-tool call. `articleCodes`, when present, " +
-    "holds the covered ICD-10 and CPT/HCPCS codes (with descriptions) of the best-matching billing " +
-    "article, already ranked for this request — use them as the request's codes.\n\n" +
+    "holds the covered ICD-10 and CPT/HCPCS codes (with descriptions) of the billing article chosen as " +
+    "being about the requested service, already ranked for this request — use them as the request's codes. " +
+    "When it is absent, no billing article for this service was found for the state: say so, and do not " +
+    "substitute codes from an article about a different service.\n\n" +
     "**Next step:** Use `medicare_policy_detail` with `{ documentType, documentId, documentVersion }` " +
     "from the top matches across any of the three sections.";
 
@@ -188,8 +271,14 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
     const lcdPromise = hasState
       ? localLcdSearchTool.invoke(input)
       : Promise.resolve(null);
+    // The article selector needs a wider pool than the agent is shown: the
+    // right billing article is often ranked below the first few results.
+    const shown = input.maxResults ?? 10;
     const lcaPromise = hasState
-      ? localCoverageArticleSearchTool.invoke(input)
+      ? localCoverageArticleSearchTool.invoke({
+          ...input,
+          maxResults: Math.max(shown, ARTICLE_CANDIDATES),
+        })
       : Promise.resolve(null);
 
     const start = Date.now();
@@ -214,10 +303,16 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
     const lca = safeParse(lcaRaw);
     const articleCodes = lca ? await fetchArticleCodes(lca, input) : null;
 
+    // Back to the size the agent asked for.
+    const lcaShown =
+      lca && Array.isArray(lca.topMatches)
+        ? { ...lca, topMatches: lca.topMatches.slice(0, shown) }
+        : lca;
+
     return JSON.stringify({
       ncd: safeParse(ncdRaw),
       lcd: safeParse(lcdRaw),
-      lca,
+      lca: lcaShown,
       ...(articleCodes ? { articleCodes } : {}),
     });
   }

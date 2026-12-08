@@ -50,6 +50,21 @@ export const llmSummarizer = () => {
 };
 
 
+// Picks the billing article for a request inside medicare_multi_search: a
+// short, structured choice among ~15 CMS article titles. Cheap model, tight
+// timeout, one retry — the tool falls back to deterministic rules on failure,
+// so a slow answer is worth less than no answer. Override via
+// ARTICLE_SELECTOR_MODEL.
+export const llmArticleSelector = () => {
+  const model = process.env.ARTICLE_SELECTOR_MODEL ?? "gpt-4o-mini";
+  return new ChatOpenAI({
+    model,
+    ...samplingParams(model, "low", 0),
+    maxRetries: 1,
+    timeout: 10000,
+  });
+};
+
 // Temperature 0 / effort "low": the output is zod-validated and feeds a billed
 // screening run, so reproducibility matters more than phrasing. Routed through
 // samplingParams so pointing EXTRACTOR_MODEL at a gpt-5 model still works.

@@ -2,7 +2,7 @@ jest.mock('@langchain/openai', () => ({
   ChatOpenAI: jest.fn().mockImplementation((cfg: any) => ({ cfg })),
 }))
 
-import { llmAgent, llmSummarizer, llmExtractor } from '../llm'
+import { llmAgent, llmSummarizer, llmExtractor, llmArticleSelector } from '../llm'
 import { ChatOpenAI } from '@langchain/openai'
 
 const lastCfg = () =>
@@ -74,6 +74,20 @@ describe('llm factory', () => {
       expect.objectContaining({ model: 'gpt-4o-mini', temperature: 0 }),
     )
     expect(cfg).not.toHaveProperty('reasoningEffort')
+  })
+
+  it('llmArticleSelector defaults to gpt-4o-mini, temperature 0, short timeout', () => {
+    delete process.env.ARTICLE_SELECTOR_MODEL
+    llmArticleSelector()
+    expect(lastCfg()).toEqual(
+      expect.objectContaining({ model: 'gpt-4o-mini', temperature: 0, timeout: 10000 }),
+    )
+  })
+
+  it('llmArticleSelector honours ARTICLE_SELECTOR_MODEL', () => {
+    process.env.ARTICLE_SELECTOR_MODEL = 'gpt-5.5'
+    llmArticleSelector()
+    expect(lastCfg()).toEqual(expect.objectContaining({ model: 'gpt-5.5', reasoningEffort: 'low' }))
   })
 
   it('routes a reasoning-model extractor override through reasoningEffort', () => {

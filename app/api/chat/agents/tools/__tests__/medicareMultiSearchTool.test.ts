@@ -13,8 +13,19 @@ jest.mock('../localArticleSearchTool', () => ({
 jest.mock('../utils/cmsCoverageApiClient', () => ({
   cmsCoverageApiClient: { fetchArticle: (...a: unknown[]) => mockFetchArticle(...a) },
 }))
+// Undefined = "the model could not answer", so by default every test runs the
+// deterministic fallback; the selector tests below set an answer.
+const mockSelectArticle = jest.fn()
+jest.mock('../utils/articleSelector', () => ({
+  selectArticleWithLlm: (...a: unknown[]) => mockSelectArticle(...a),
+}))
 
-import { medicareMultiSearchTool, pickArticle } from '../medicareMultiSearchTool'
+import {
+  ARTICLE_CANDIDATES,
+  articleCandidates,
+  medicareMultiSearchTool,
+  pickArticle,
+} from '../medicareMultiSearchTool'
 
 const code = (c: string, description: string, context = 'covered diagnosis (article code list)') => ({
   code: c,
@@ -57,7 +68,10 @@ describe('medicareMultiSearchTool articleCodes', () => {
   let warn: jest.SpyInstance
 
   beforeEach(() => {
-    ;[mockNcdInvoke, mockLcdInvoke, mockLcaInvoke, mockFetchArticle].forEach((m) => m.mockReset())
+    ;[mockNcdInvoke, mockLcdInvoke, mockLcaInvoke, mockFetchArticle, mockSelectArticle].forEach((m) =>
+      m.mockReset(),
+    )
+    mockSelectArticle.mockResolvedValue(undefined)
     mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [{ id: '177-6', title: 'MRI' }] }))
     mockLcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
     log = jest.spyOn(console, 'log').mockImplementation(() => {})
@@ -125,12 +139,103 @@ describe('medicareMultiSearchTool articleCodes', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('No billing article matches'))
   })
 
+  it('uses the article the model chose, even one ranked below a word match', async () => {
+    mockLcaInvoke.mockResolvedValue(
+      JSON.stringify({
+        topMatches: [
+          lcaMatch('1', 'Billing and Coding: MRI Guided Biopsy'),
+          lcaMatch('57092', 'Billing and Coding: MRI of the Lower Extremities'),
+        ],
+      }),
+    )
+    mockSelectArticle.mockResolvedValue({ documentId: '57092', reason: 'Lower extremity MRI.' })
+    mockFetchArticle.mockResolvedValue(articleDetails([code('M25.561', 'Pain in right knee')]))
+
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+
+    expect(mockSelectArticle).toHaveBeenCalledWith(
+      [
+        { documentId: '1', title: 'Billing and Coding: MRI Guided Biopsy' },
+        { documentId: '57092', title: 'Billing and Coding: MRI of the Lower Extremities' },
+      ],
+      { treatment: kneeInput.treatment, diagnosis: kneeInput.diagnosis },
+    )
+    expect(mockFetchArticle).toHaveBeenCalledWith('57092', 1)
+    expect(out.articleCodes).toMatchObject({
+      documentId: '57092',
+      selectedBy: 'model',
+      selectionReason: 'Lower extremity MRI.',
+    })
+  })
+
+  it('attaches no codes when the model finds no article about the service', async () => {
+    mockLcaInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [lcaMatch('57092', 'Billing and Coding: MRI of the Lower Extremities')] }),
+    )
+    mockSelectArticle.mockResolvedValue({ documentId: null, reason: 'none' })
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(mockFetchArticle).not.toHaveBeenCalled()
+    expect(out.articleCodes).toBeUndefined()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('none of 1 articles'))
+  })
+
+  it('marks a fallback pick as chosen by rules', async () => {
+    mockLcaInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [lcaMatch('57092', 'Billing and Coding: MRI of the Lower Extremities')] }),
+    )
+    mockFetchArticle.mockResolvedValue(articleDetails([code('M25.561', 'Pain in right knee')]))
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(out.articleCodes.selectedBy).toBe('rules')
+    expect(out.articleCodes.selectionReason).toBeUndefined()
+  })
+
+  it('searches a wider article pool than it shows the agent', async () => {
+    const many = Array.from({ length: ARTICLE_CANDIDATES }, (_, i) => lcaMatch(String(i + 1), `Article ${i + 1}`))
+    mockLcaInvoke.mockResolvedValue(JSON.stringify({ topMatches: many }))
+    mockSelectArticle.mockResolvedValue({ documentId: null, reason: 'none' })
+
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+
+    expect(mockLcaInvoke.mock.calls[0][0].maxResults).toBe(ARTICLE_CANDIDATES)
+    expect(mockSelectArticle.mock.calls[0][0]).toHaveLength(ARTICLE_CANDIDATES)
+    expect(out.lca.topMatches).toHaveLength(kneeInput.maxResults)
+  })
+
+  it('logs and skips the model when no article is a usable candidate', async () => {
+    mockLcaInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [lcaMatch('1', 'Response to Comments: MRI of the Lower Extremities')] }),
+    )
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(mockSelectArticle).not.toHaveBeenCalled()
+    expect(out.articleCodes).toBeUndefined()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('No candidate billing articles'))
+  })
+
   it('fetches nothing without a state (no LCA search runs)', async () => {
     const out = JSON.parse(await medicareMultiSearchTool._call({ ...kneeInput, state: undefined } as any))
     expect(mockLcaInvoke).not.toHaveBeenCalled()
     expect(mockFetchArticle).not.toHaveBeenCalled()
     expect(out.lca).toBeNull()
     expect(out.articleCodes).toBeUndefined()
+  })
+})
+
+describe('articleCandidates', () => {
+  it('keeps usable, on-region, non-comment articles in rank order, up to the limit', () => {
+    const lca = {
+      topMatches: [
+        lcaMatch('1', 'Head', ['anatomy:mismatch']),
+        lcaMatch('2', 'Response to Comments: Knee'),
+        null,
+        { title: 'no version', documentId: '3' },
+        lcaMatch('4', 'A'),
+        lcaMatch('5', 'B'),
+        lcaMatch('6', 'C'),
+      ],
+    }
+    expect(articleCandidates(lca).map((m) => m.documentId)).toEqual(['4', '5', '6'])
+    expect(articleCandidates(lca, 2).map((m) => m.documentId)).toEqual(['4', '5'])
+    expect(articleCandidates({})).toEqual([])
   })
 })
 
@@ -166,6 +271,22 @@ describe('pickArticle', () => {
     const ct = { topMatches: [lcaMatch('2', 'Computed Tomography of the Chest')] }
     expect(pickArticle(ct, 'CT chest')?.documentId).toBe('2')
     expect(pickArticle(ct, 'MRI chest')).toBeNull()
+  })
+
+  // Real Illinois LCA titles that share a word or a modality with a knee MRI
+  // and are not about it.
+  it.each([
+    'Billing and Coding: Transcranial Magnetic Stimulation',
+    'Billing and Coding: Magnetic Resonance Angiography (MRA)',
+    'Magnetic Resonance Image Guided High Intensity Focused Ultrasound (MRgFUS) for Tremor',
+    'Response to Comments: MRI of the Lower Extremities',
+  ])('refuses "%s" for a knee MRI', (title) => {
+    expect(pickArticle({ topMatches: [lcaMatch('1', title)] }, kneeInput.treatment)).toBeNull()
+  })
+
+  it('keeps MRA for an MRA request', () => {
+    const lca = { topMatches: [lcaMatch('1', 'Billing and Coding: Magnetic Resonance Angiography (MRA)')] }
+    expect(pickArticle(lca, 'MRA of the neck')?.documentId).toBe('1')
   })
 
   it('does not refuse when the treatment names no procedure', () => {
