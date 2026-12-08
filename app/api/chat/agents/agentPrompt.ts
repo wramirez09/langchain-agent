@@ -82,12 +82,18 @@ When PHI is detected and removed:
           one turn. Only fall back to the individual tools if \`medicare_multi_search\` fails.
     * **Step 2: Review Medicare results**
         * Inspect each section of the \`medicare_multi_search\` output (\`ncd\`, \`lcd\`, \`lca\`) and identify the most relevant documents based on scores and match signals.
+        * Do NOT select a match whose \`matchedOn\` contains "anatomy:mismatch": its title names a different body region than the request (e.g. a head-and-neck article for a knee MRI), so its criteria and codes do not apply.
         * If ANY of the three sections returned at least one match, proceed to Step 3. Do NOT call \`commercial_guidelines_search\`.
     * **Step 3: Fetch full policy details for top matches**
         * Each topMatches entry lives at \`output.<section>.topMatches[]\` where \`<section>\` is \`ncd\`, \`lcd\`, or \`lca\`.
         * For each of at most 2 selected matches, call \`medicare_policy_detail\` with
-          \`{ documentType, documentId, documentVersion }\` from the topMatches entry.
+          \`{ documentType, documentId, documentVersion }\` from the topMatches entry, plus the
+          request's \`diagnosis\`, \`treatment\`, and any user-supplied \`icd10\` codes.
           \`documentType\` is "ncd" for NCD search results, "lcd" for LCD, "article" for LCA.
+        * Prefer an LCA ("article") among the selected matches when one fits the request:
+          billing articles carry the covered ICD-10 and CPT/HCPCS code lists; NCDs and LCDs
+          usually carry none. If the output has an \`icd10CodesNote\`, the ICD-10 list was
+          trimmed to the codes that fit this request — use those codes.
         * \`medicare_policy_detail\` returns the same structured shape as the extractor —
           priorAuthRequired, medicalNecessityCriteria, icd10Codes, cptCodes, etc.
         * Do NOT call \`policy_content_extractor\` for cms.gov or medicare.gov URLs;

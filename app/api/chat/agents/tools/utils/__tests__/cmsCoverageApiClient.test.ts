@@ -113,13 +113,102 @@ describe('cmsCoverageApiClient', () => {
           ],
         }),
       )
+      .mockResolvedValueOnce(jsonResponse({ data: [] }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }))
     global.fetch = fetchMock as any
 
     const details = await cmsCoverageApiClient.fetchArticle('A1', 5)
     expect(details.summary).toContain('Article-1')
-    expect(fetchMock).toHaveBeenCalledTimes(4)
+    // token, 401, fresh token, article, then the two code-list endpoints
+    expect(fetchMock).toHaveBeenCalledTimes(6)
     expect(fetchMock.mock.calls[1][0]).toContain('/data/article?articleid=A1&ver=5')
     expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe('Bearer fresh')
+    expect(fetchMock.mock.calls[4][1].headers.Authorization).toBe('Bearer fresh')
+    expect(fetchMock.mock.calls[5][1].headers.Authorization).toBe('Bearer fresh')
+  })
+
+  describe('article code lists', () => {
+    const articleBody = {
+      meta: { status: { id: 200, message: 'OK' } },
+      data: [
+        {
+          title: 'Billing and Coding: MRI of the Lower Extremity',
+          description:
+            '<p>Article body paragraph that is long enough to retain after parsing. See also 73722.</p>',
+        },
+      ],
+    }
+
+    function mockArticleFetch(icdRes: any, hcpcRes: any) {
+      const fetchMock = jest.fn((url: string) => {
+        if (url.includes('/metadata/license-agreement')) {
+          return Promise.resolve(jsonResponse({ data: [{ Token: 'tok' }] }))
+        }
+        if (url.includes('/data/article/icd10-covered')) return Promise.resolve(icdRes)
+        if (url.includes('/data/article/hcpc-code')) return Promise.resolve(hcpcRes)
+        return Promise.resolve(jsonResponse(articleBody))
+      })
+      global.fetch = fetchMock as any
+      return fetchMock
+    }
+
+    it('fetches the covered ICD-10 and CPT/HCPCS lists with their descriptors', async () => {
+      const fetchMock = mockArticleFetch(
+        jsonResponse({
+          data: [
+            { icd10_code_id: 'M25.561', description: 'Pain in right knee' },
+            { icd10_code_id: 'M23.8X1', description: 'Other internal derangements of right knee' },
+          ],
+        }),
+        jsonResponse({
+          data: [
+            {
+              hcpc_code_id: '73721',
+              long_description: 'MAGNETIC RESONANCE IMAGING, ANY JOINT OF LOWER EXTREMITY&sol;KNEE',
+            },
+          ],
+        }),
+      )
+
+      const details = await cmsCoverageApiClient.fetchArticle('57092', 3)
+
+      const urls = fetchMock.mock.calls.map((c) => c[0])
+      expect(urls).toContainEqual(expect.stringContaining('/data/article/icd10-covered?articleid=57092&ver=3'))
+      expect(urls).toContainEqual(expect.stringContaining('/data/article/hcpc-code?articleid=57092&ver=3'))
+      expect(details.icd10Codes.map((c) => c.code)).toEqual(['M25.561', 'M23.8X1'])
+      expect(details.icd10Codes[0].description).toBe('Pain in right knee')
+      // structured CPT first (entity-decoded), then the code the body text named
+      expect(details.cptCodes.map((c) => c.code)).toEqual(['73721', '73722'])
+      expect(details.cptCodes[0].description).toContain('LOWER EXTREMITY/KNEE')
+    })
+
+    it('still returns the article when a code-list endpoint fails', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      mockArticleFetch(
+        jsonResponse({}, { status: 500 }),
+        Promise.reject(new Error('network down')),
+      )
+
+      const details = await cmsCoverageApiClient.fetchArticle('57092', 4)
+
+      expect(details.summary).toContain('Lower Extremity')
+      expect(details.icd10Codes).toEqual([])
+      expect(details.cptCodes.map((c) => c.code)).toEqual(['73722'])
+      expect(warn).toHaveBeenCalledTimes(2)
+      warn.mockRestore()
+    })
+
+    it('does not call the code-list endpoints for an NCD', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(
+        jsonResponse({
+          meta: { status: { id: 200, message: 'OK' } },
+          data: [{ title: 'NCD', indications_limitations: '<p>Indication text long enough to keep around.</p>' }],
+        }),
+      )
+      global.fetch = fetchMock as any
+      await cmsCoverageApiClient.fetchNcd('900', 1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('warm-cache hit returns without HTTP', async () => {

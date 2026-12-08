@@ -8,6 +8,8 @@ export interface ExtractedPolicyDetails {
   priorAuthRequired: "YES" | "NO" | "CONDITIONAL" | "UNKNOWN";
   medicalNecessityCriteria: string[];
   icd10Codes: { code: string; description: string; context: string }[];
+  /** Set when `icd10Codes` was trimmed from a longer list (see selectPolicyCodes). */
+  icd10CodesNote?: string;
   cptCodes: { code: string; description: string; context: string }[];
   requiredDocumentation: string[];
   limitationsExclusions: string[];
@@ -29,6 +31,20 @@ export const MedicarePolicyDetailInputSchema = z.object({
   documentType: z.enum(["ncd", "lcd", "article"]),
   documentId: z.string().min(1),
   documentVersion: z.number().int().nonnegative(),
+  // Optional request context. A billing article can list a thousand covered
+  // ICD-10 codes; these hints pick the ones that fit this request.
+  diagnosis: z
+    .string()
+    .optional()
+    .describe("The request's diagnosis, used to rank the document's ICD-10 codes."),
+  treatment: z
+    .string()
+    .optional()
+    .describe("The requested treatment or service (e.g. 'MRI of the knee')."),
+  icd10: z
+    .array(z.string())
+    .optional()
+    .describe("ICD-10 codes the user supplied, if any."),
 });
 
 /** `policy_content_extractor` — up to three policy URLs, fetched in parallel. */

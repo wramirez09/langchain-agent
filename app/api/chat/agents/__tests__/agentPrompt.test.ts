@@ -33,6 +33,15 @@ describe('AGENT_SYSTEM_CONTENT', () => {
     expect(AGENT_SYSTEM_CONTENT).not.toMatch(/For any policies, guidelines, or articles found/)
   })
 
+  it('passes request context to medicare_policy_detail so long code lists are ranked', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/request's `diagnosis`, `treatment`, and any user-supplied `icd10`/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/Prefer an LCA \("article"\)/)
+  })
+
+  it('tells the agent to skip Medicare matches for a different body region', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/Do NOT select a match whose `matchedOn` contains "anatomy:mismatch"/)
+  })
+
   it('keeps commercial source confidentiality rules', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Commercial Guidelines Confidentiality/)
     expect(AGENT_SYSTEM_CONTENT).toMatch(/Never mention tool names, URLs/)
