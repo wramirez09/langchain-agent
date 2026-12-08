@@ -73,6 +73,11 @@ for (const [region, words] of Object.entries(WORDS) as [BodyRegion, string[]][])
   for (const w of words) WORD_TO_REGION.set(w, region);
 }
 
+/** True for a single lowercase word that names a body part or limb. */
+export function isAnatomyWord(word: string): boolean {
+  return WORD_TO_REGION.has(word) || EITHER_LIMB.has(word);
+}
+
 export function bodyRegions(text: string | undefined): Set<BodyRegion> {
   const regions = new Set<BodyRegion>();
   let s = ` ${normalizeText(text ?? "")} `;

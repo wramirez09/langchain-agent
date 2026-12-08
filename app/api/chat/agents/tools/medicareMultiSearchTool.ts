@@ -10,6 +10,8 @@ import { localCoverageArticleSearchTool } from "./localArticleSearchTool";
 import { cmsCoverageApiClient } from "./utils/cmsCoverageApiClient";
 import { selectPolicyCodes } from "./utils/selectPolicyCodes";
 import type { ExtractedPolicyDetails } from "./utils/policyDetailTypes";
+import { isAnatomyWord } from "./utils/anatomy";
+import { contentTokens } from "@/lib/priorAuth/backfillCodes";
 
 /**
  * The covered codes of the best-matching billing article, attached to the
@@ -42,10 +44,47 @@ interface LcaMatch {
   matchedOn?: unknown;
 }
 
-/** First LCA match with a usable id that is not about another body region. */
-export function pickArticle(lca: unknown): LcaMatch | null {
+/** Procedure abbreviations, so "MRI knee" meets "Magnetic Resonance Imaging". */
+const MODALITIES: Array<[RegExp, string]> = [
+  [/\b(mri|mra|magnetic resonance)\b/, "mri"],
+  [/\b(ct|cta|computed tomography)\b/, "ct"],
+  [/\b(pet|positron emission)\b/, "pet"],
+];
+
+/** Words in article titles and requests that say nothing about the procedure. */
+const NOT_A_PROCEDURE = new Set([
+  "billing", "coding", "article", "policy", "lower", "upper", "right", "left",
+  "bilateral", "joint", "joints", "pain",
+]);
+
+/**
+ * The words of `text` that name a procedure: content words minus body parts,
+ * plus a canonical token for an imaging modality however it is spelled.
+ */
+export function procedureTokens(text: string | undefined): Set<string> {
+  const lower = (text ?? "").toLowerCase();
+  const out = new Set(
+    [...contentTokens(lower)].filter(
+      (w) => !isAnatomyWord(w) && !NOT_A_PROCEDURE.has(w),
+    ),
+  );
+  for (const [re, token] of MODALITIES) if (re.test(lower)) out.add(token);
+  return out;
+}
+
+/**
+ * First LCA match with a usable id that is about this procedure and not about
+ * another body region.
+ *
+ * The body-region check alone let "Knee Orthoses - Policy Article" (knee-brace
+ * L-codes) stand in for a knee MRI: it shares the knee and nothing else. So
+ * when the treatment names a procedure, the title has to name it too. A
+ * treatment with no procedure words cannot be checked and is not refused.
+ */
+export function pickArticle(lca: unknown, treatment?: string): LcaMatch | null {
   const matches = (lca as { topMatches?: unknown })?.topMatches;
   if (!Array.isArray(matches)) return null;
+  const wanted = procedureTokens(treatment);
   for (const m of matches as LcaMatch[]) {
     if (!m || typeof m !== "object") continue;
     const mismatch =
@@ -54,6 +93,10 @@ export function pickArticle(lca: unknown): LcaMatch | null {
     if (typeof m.documentId !== "string" || !m.documentId) continue;
     if (typeof m.documentVersion !== "number" || !Number.isFinite(m.documentVersion)) {
       continue;
+    }
+    if (wanted.size > 0) {
+      const title = procedureTokens(typeof m.title === "string" ? m.title : "");
+      if (![...wanted].some((w) => title.has(w))) continue;
     }
     return m;
   }
@@ -64,8 +107,13 @@ export async function fetchArticleCodes(
   lca: unknown,
   input: MedicareSearchInput,
 ): Promise<ArticleCodes | null> {
-  const match = pickArticle(lca);
-  if (!match) return null;
+  const match = pickArticle(lca, input.treatment ?? input.query);
+  if (!match) {
+    console.log(
+      "[MedicareMultiSearchTool] No billing article matches the requested procedure",
+    );
+    return null;
+  }
   const documentId = match.documentId as string;
   const documentVersion = match.documentVersion as number;
 

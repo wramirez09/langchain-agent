@@ -44,6 +44,21 @@ import type { AgentJsonResponse, AgentResponseMessage, CallerIdentity, ErrorResp
 // internal route and the public v1 route importing this module.
 startCmsWarmup();
 
+/**
+ * The tool's own name (`medicare_multi_search`) for an `on_tool_end` event.
+ *
+ * The event's `name` is the runnable's name, which for a `StructuredTool`
+ * subclass is its CLASS name (`MedicareMultiSearchTool`) — not the `name` the
+ * model calls it by. Filtering on that silently dropped every tool output on
+ * the streaming path, so the code backfill and the review gate saw nothing.
+ * The ToolMessage in `output` carries the real name; the event name is only a
+ * fallback for a bare string output.
+ */
+export function toolNameOf(output: unknown, eventName: string): string {
+  const n = (output as { name?: unknown } | null)?.name;
+  return typeof n === "string" && n ? n : eventName;
+}
+
 /* -------------------- MESSAGE CONVERSION -------------------- */
 const extractText = (message: any): string => {
   let content = message.content;
@@ -405,15 +420,16 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
           }
           if (event === "on_tool_end" && typeof name === "string") {
             safeEnqueue(encodeFrame({ t: "tool", name, status: "done" }));
-            if (EVIDENCE_TOOLS.has(name)) {
-              const output = (data as { output?: unknown })?.output;
+            const output = (data as { output?: unknown })?.output;
+            const toolName = toolNameOf(output, name);
+            if (EVIDENCE_TOOLS.has(toolName)) {
               const text =
                 typeof output === "string"
                   ? output
                   : typeof (output as { content?: unknown })?.content === "string"
                     ? ((output as { content: string }).content)
                     : null;
-              if (text) toolMessages.push({ name, content: text });
+              if (text) toolMessages.push({ name: toolName, content: text });
             }
           }
           if (

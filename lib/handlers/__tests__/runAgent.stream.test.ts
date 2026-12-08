@@ -220,6 +220,42 @@ describe('streaming branch — fail-open', () => {
   })
 })
 
+describe('streaming branch — tool output collection', () => {
+  // LangGraph names on_tool_end events after the tool's CLASS
+  // (`MedicareMultiSearchTool`), and puts the tool's own name on the
+  // ToolMessage it emits. Filtering on the event name dropped every output.
+  it('collects a ToolMessage under its tool name, not the event name', async () => {
+    const output = JSON.stringify({ articleCodes: { icd10Codes: [] } })
+    streamScript = [
+      { event: 'on_tool_start', name: 'MedicareMultiSearchTool', data: {} },
+      {
+        event: 'on_tool_end',
+        name: 'MedicareMultiSearchTool',
+        data: { output: { name: 'medicare_multi_search', content: output } },
+      },
+      ...textEvents(GOLDEN),
+    ]
+    await readAll(await runAgent(webParams() as any))
+
+    expect(reviewArtifactMock).toHaveBeenCalled()
+    const toolMessages = reviewArtifactMock.mock.calls[0][1]
+    expect(toolMessages).toEqual([{ name: 'medicare_multi_search', content: output }])
+  })
+
+  it('ignores a tool that is not evidence', async () => {
+    streamScript = [
+      {
+        event: 'on_tool_end',
+        name: 'SerpAPI',
+        data: { output: { name: 'search', content: 'web text' } },
+      },
+      ...textEvents(GOLDEN),
+    ]
+    await readAll(await runAgent(webParams() as any))
+    expect(reviewArtifactMock.mock.calls[0][1]).toEqual([])
+  })
+})
+
 describe('streaming and buffered paths agree', () => {
   // The two branches used to parse and repair differently. They now share
   // finalizeAssistantAnswer, and this is what holds that together.

@@ -115,6 +115,16 @@ describe('medicareMultiSearchTool articleCodes', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('CMS down'))
   })
 
+  it('fetches no article when none is about the requested procedure', async () => {
+    mockLcaInvoke.mockResolvedValue(
+      JSON.stringify({ topMatches: [lcaMatch('52465', 'Knee Orthoses - Policy Article', ['anatomy:match'])] }),
+    )
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(mockFetchArticle).not.toHaveBeenCalled()
+    expect(out.articleCodes).toBeUndefined()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('No billing article matches'))
+  })
+
   it('fetches nothing without a state (no LCA search runs)', async () => {
     const out = JSON.parse(await medicareMultiSearchTool._call({ ...kneeInput, state: undefined } as any))
     expect(mockLcaInvoke).not.toHaveBeenCalled()
@@ -136,6 +146,32 @@ describe('pickArticle', () => {
         ],
       })?.documentId,
     ).toBe('3')
+  })
+
+  it('refuses an article that shares only the body part with the treatment', () => {
+    // Production: Illinois knee MRI picked "Knee Orthoses" and its brace L-codes.
+    const lca = {
+      topMatches: [
+        lcaMatch('52465', 'Knee Orthoses - Policy Article', ['anatomy:match']),
+        lcaMatch('57092', 'Billing and Coding: MRI of the Lower Extremities', ['anatomy:match']),
+      ],
+    }
+    expect(pickArticle(lca, kneeInput.treatment)?.documentId).toBe('57092')
+    expect(pickArticle({ topMatches: [lca.topMatches[0]] }, kneeInput.treatment)).toBeNull()
+  })
+
+  it('matches an imaging modality however it is spelled', () => {
+    const lca = { topMatches: [lcaMatch('1', 'Magnetic Resonance Imaging of the Lower Extremity')] }
+    expect(pickArticle(lca, 'MRI knee')?.documentId).toBe('1')
+    const ct = { topMatches: [lcaMatch('2', 'Computed Tomography of the Chest')] }
+    expect(pickArticle(ct, 'CT chest')?.documentId).toBe('2')
+    expect(pickArticle(ct, 'MRI chest')).toBeNull()
+  })
+
+  it('does not refuse when the treatment names no procedure', () => {
+    const lca = { topMatches: [lcaMatch('52465', 'Knee Orthoses - Policy Article')] }
+    expect(pickArticle(lca, 'knee')?.documentId).toBe('52465')
+    expect(pickArticle(lca, undefined)?.documentId).toBe('52465')
   })
 
   it('returns null when nothing qualifies', () => {

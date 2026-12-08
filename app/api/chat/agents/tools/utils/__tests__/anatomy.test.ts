@@ -1,4 +1,4 @@
-import { bodyRegions, regionFit } from '../anatomy'
+import { bodyRegions, isAnatomyWord, regionFit } from '../anatomy'
 
 const regions = (t?: string) => [...bodyRegions(t)].sort()
 
@@ -30,7 +30,7 @@ describe('bodyRegions', () => {
 
   it('finds nothing in generic or ambiguous text', () => {
     expect(regions('Magnetic Resonance Angiography')).toEqual([])
-    // cervix or cervical spine — ambiguous, so neither
+    // cervix or cervical spine â€” ambiguous, so neither
     expect(regions('cervical')).toEqual([])
     expect(regions('headache and handling')).toEqual([])
     expect(regions(undefined)).toEqual([])
@@ -55,5 +55,14 @@ describe('regionFit', () => {
   it('is unknown when either side names no region', () => {
     expect(regionFit(knee, bodyRegions('Magnetic Resonance Angiography'))).toBe('unknown')
     expect(regionFit(bodyRegions('MRI'), bodyRegions('MRI of the Head and Neck'))).toBe('unknown')
+  })
+})
+
+describe('isAnatomyWord', () => {
+  it('knows body parts and bare limbs, not procedures', () => {
+    expect(isAnatomyWord('knee')).toBe(true)
+    expect(isAnatomyWord('extremity')).toBe(true)
+    expect(isAnatomyWord('mri')).toBe(false)
+    expect(isAnatomyWord('orthoses')).toBe(false)
   })
 })
