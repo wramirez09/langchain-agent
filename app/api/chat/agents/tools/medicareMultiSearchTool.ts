@@ -11,6 +11,8 @@ import { cmsCoverageApiClient } from "./utils/cmsCoverageApiClient";
 import { selectPolicyCodes } from "./utils/selectPolicyCodes";
 import type { ExtractedPolicyDetails } from "./utils/policyDetailTypes";
 import { isAnatomyWord } from "./utils/anatomy";
+import { normalizeModalities } from "./utils/modalities";
+import { lookupServiceCodes } from "./utils/serviceCodeLookup";
 import { contentTokens } from "@/lib/priorAuth/backfillCodes";
 import { selectArticleWithLlm } from "./utils/articleSelector";
 import {
@@ -54,23 +56,6 @@ interface LcaMatch {
   matchedOn?: unknown;
 }
 
-/**
- * Imaging modalities, rewritten to one token each BEFORE tokenizing, so "MRI
- * knee" meets "Magnetic Resonance Imaging" and the spelled-out words never
- * match on their own. Without the rewrite "magnetic" alone tied a knee MRI to
- * "Transcranial Magnetic Stimulation". Order matters: the more specific forms
- * come first. MR-guided procedures are not imaging studies ("MRgFUS" is a
- * focused-ultrasound ablation), and MRA is a different study from MRI.
- */
-const MODALITIES: Array<[RegExp, string]> = [
-  [/\b(magnetic resonance|mr|mri)[\s-]*(image[\s-]*)?guided\b|\bmrgfus\b/g, " mrguided "],
-  [/\bmagnetic resonance angiograph(y|ic)\b|\bmra\b/g, " mra "],
-  [/\bmagnetic resonance( imaging| image)?\b|\bmri\b/g, " mri "],
-  [/\bcomputed tomography angiograph(y|ic)\b|\bcta\b/g, " cta "],
-  [/\bcomputed tomography\b|\bct\b/g, " ctscan "],
-  [/\bpositron emission tomography\b|\bpet\b/g, " petscan "],
-];
-
 /** Words in article titles and requests that say nothing about the procedure. */
 const NOT_A_PROCEDURE = new Set([
   "billing", "coding", "article", "policy", "lower", "upper", "right", "left",
@@ -82,8 +67,7 @@ const NOT_A_PROCEDURE = new Set([
  * with each imaging modality reduced to a single token.
  */
 export function procedureTokens(text: string | undefined): Set<string> {
-  let s = ` ${(text ?? "").toLowerCase()} `;
-  for (const [re, token] of MODALITIES) s = s.replace(re, token);
+  const s = normalizeModalities(text);
   return new Set(
     [...contentTokens(s)].filter(
       (w) => !isAnatomyWord(w) && !NOT_A_PROCEDURE.has(w),
@@ -390,6 +374,19 @@ export async function fetchNcdCodes(
   return null;
 }
 
+/**
+ * The fee-schedule lookup runs only when no coverage document gave CPT codes
+ * and the user supplied none: it is a fallback, never a second opinion.
+ */
+export function needsServiceCodes(
+  input: MedicareSearchInput,
+  articleCodes: ArticleCodes | null,
+  ncdCodes: NcdCodes | null,
+): boolean {
+  if (normalizeCodes(input.cpt).length > 0) return false;
+  return !articleCodes?.cptCodes.length && !ncdCodes?.cptCodes.length;
+}
+
 // Single agent turn that runs NCD + LCD + LCA in parallel via Promise.all.
 // Replaces 2-3 sequential agent round-trips (~20-40s saved). The agent should
 // call this once instead of issuing three separate tool calls. Falls back to
@@ -404,14 +401,16 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
     "**Input fields:** same as the individual Medicare search tools (query, treatment, " +
     "diagnosis, cpt, icd10, state, maxResults). If `state` is omitted, only NCD runs " +
     "(LCD/LCA require a U.S. state).\n\n" +
-    "**Output:** `{ ncd: {...}, lcd: {...} | null, lca: {...} | null, articleCodes?, ncdCodes? }` where each section " +
+    "**Output:** `{ ncd: {...}, lcd: {...} | null, lca: {...} | null, articleCodes?, ncdCodes?, serviceCodes? }` where each section " +
     "matches the shape returned by the corresponding single-tool call. `articleCodes`, when present, " +
     "holds the covered ICD-10 and CPT/HCPCS codes (with descriptions) of the billing article chosen as " +
     "being about the requested service, already ranked for this request — use them as the request's codes. " +
     "When it is absent, no billing article for this service was found for the state: say so, and do not " +
     "substitute codes from an article about a different service. `ncdCodes`, when present, holds the " +
     "CPT/HCPCS and covered ICD-10 codes CMS publishes for the matching NCD (same shape); it works with or " +
-    "without a state, and is the code source for services an NCD governs.\n\n" +
+    "without a state, and is the code source for services an NCD governs. `serviceCodes` appears only when " +
+    "neither has CPT codes: the CPT/HCPCS codes that bill the requested service, from the CMS Physician Fee " +
+    "Schedule code set. They say what to bill, not whether Medicare covers it; no ICD-10 codes come with them.\n\n" +
     "**Next step:** Use `medicare_policy_detail` with `{ documentType, documentId, documentVersion }` " +
     "from the top matches across any of the three sections.";
 
@@ -459,6 +458,12 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
       lca ? fetchArticleCodes(lca, input) : Promise.resolve(null),
       ncd ? fetchNcdCodes(ncd, input) : Promise.resolve(null),
     ]);
+    const serviceCodes = needsServiceCodes(input, articleCodes, ncdCodes)
+      ? await lookupServiceCodes({
+          treatment: input.treatment ?? input.query,
+          diagnosis: input.diagnosis,
+        })
+      : null;
 
     // Back to the size the agent asked for.
     const lcaShown =
@@ -472,6 +477,7 @@ class MedicareMultiSearchTool extends StructuredTool<typeof MedicareSearchInputS
       lca: lcaShown,
       ...(articleCodes ? { articleCodes } : {}),
       ...(ncdCodes ? { ncdCodes } : {}),
+      ...(serviceCodes ? { serviceCodes } : {}),
     });
   }
 }

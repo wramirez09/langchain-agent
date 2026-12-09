@@ -26,12 +26,19 @@ jest.mock('../utils/ncdCodeIndex', () => ({
   findNcdCodes: (...a: unknown[]) => mockFindNcdCodes(...a),
 }))
 
+// Null = the fee-schedule fallback found nothing; the serviceCodes tests set it.
+const mockLookupServiceCodes = jest.fn()
+jest.mock('../utils/serviceCodeLookup', () => ({
+  lookupServiceCodes: (...a: unknown[]) => mockLookupServiceCodes(...a),
+}))
+
 import {
   ARTICLE_CANDIDATES,
   articleCandidates,
   fetchNcdCodes,
   medicareMultiSearchTool,
   ncdMatchesRequest,
+  needsServiceCodes,
   pickArticle,
 } from '../medicareMultiSearchTool'
 
@@ -80,6 +87,7 @@ describe('medicareMultiSearchTool articleCodes', () => {
       m.mockReset(),
     )
     mockSelectArticle.mockResolvedValue(undefined)
+    mockLookupServiceCodes.mockReset().mockResolvedValue(null)
     mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [{ id: '177-6', title: 'MRI' }] }))
     mockLcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
     log = jest.spyOn(console, 'log').mockImplementation(() => {})
@@ -347,6 +355,7 @@ describe('medicareMultiSearchTool ncdCodes', () => {
       (m) => m.mockReset(),
     )
     mockSelectArticle.mockResolvedValue(undefined)
+    mockLookupServiceCodes.mockReset().mockResolvedValue(null)
     mockFindNcdCodes.mockResolvedValue(undefined)
     mockLcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
     mockLcaInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
@@ -468,5 +477,80 @@ describe('ncdMatchesRequest', () => {
     expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee' }), 0)).toBe(true)
     expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee' }), 1)).toBe(false)
     expect(ncdMatchesRequest(acupuncture, '', input({ treatment: 'knee', cpt: ['73721'] }), 0)).toBe(false)
+  })
+})
+
+describe('medicareMultiSearchTool serviceCodes', () => {
+  const feeCodes = {
+    documentType: 'fee-schedule',
+    source: 'CMS Physician Fee Schedule RVU27A',
+    title: 'CPT/HCPCS codes for MRI of the knee',
+    cptCodes: [{ code: '73721', description: 'Mri jnt of lwr extre w/o dye', context: 'fee schedule' }],
+    icd10Codes: [],
+    note: 'not a coverage policy',
+  }
+  let log: jest.SpyInstance
+  let warn: jest.SpyInstance
+
+  beforeEach(() => {
+    ;[mockNcdInvoke, mockLcdInvoke, mockLcaInvoke, mockFetchArticle, mockSelectArticle, mockFindNcdCodes].forEach(
+      (m) => m.mockReset(),
+    )
+    mockLookupServiceCodes.mockReset().mockResolvedValue(feeCodes)
+    mockSelectArticle.mockResolvedValue({ documentId: null, reason: 'no article is about this service' })
+    mockFindNcdCodes.mockResolvedValue(undefined)
+    mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [ncdMatch('220.2', 'Magnetic Resonance Imaging', '177')] }))
+    mockLcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [] }))
+    mockLcaInvoke.mockResolvedValue(JSON.stringify({ topMatches: [lcaMatch('57204', 'Billing and Coding: MRI and CT Scans of the Head and Neck')] }))
+    log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    log.mockRestore()
+    warn.mockRestore()
+  })
+
+  it('falls back to the fee schedule when no coverage document has codes', async () => {
+    const out = JSON.parse(await medicareMultiSearchTool._call({ ...kneeInput, state: 'California' } as any))
+    expect(out.articleCodes).toBeUndefined()
+    expect(out.ncdCodes).toBeUndefined()
+    expect(out.serviceCodes).toEqual(feeCodes)
+    expect(mockLookupServiceCodes).toHaveBeenCalledWith({
+      treatment: kneeInput.treatment,
+      diagnosis: kneeInput.diagnosis,
+    })
+  })
+
+  it('uses the query when there is no treatment', async () => {
+    await medicareMultiSearchTool._call({ query: 'MRI knee' } as any)
+    expect(mockLookupServiceCodes).toHaveBeenCalledWith({ treatment: 'MRI knee', diagnosis: undefined })
+  })
+
+  it('omits serviceCodes when the lookup finds nothing', async () => {
+    mockLookupServiceCodes.mockResolvedValue(null)
+    const out = JSON.parse(await medicareMultiSearchTool._call(kneeInput as any))
+    expect(out.serviceCodes).toBeUndefined()
+  })
+
+  it('does not run when an NCD supplied CPT codes', async () => {
+    mockNcdInvoke.mockResolvedValue(JSON.stringify({ topMatches: [ncdMatch('30.3.3', 'Acupuncture')] }))
+    mockFindNcdCodes.mockResolvedValue(acupuncture)
+    const out = JSON.parse(await medicareMultiSearchTool._call(acupunctureInput as any))
+    expect(out.ncdCodes).toBeDefined()
+    expect(out.serviceCodes).toBeUndefined()
+    expect(mockLookupServiceCodes).not.toHaveBeenCalled()
+  })
+})
+
+describe('needsServiceCodes', () => {
+  const withCpt = { cptCodes: [{ code: '73721', description: '', context: '' }] } as any
+  const noCpt = { cptCodes: [] } as any
+
+  it('runs only when no document gave CPT codes and the user supplied none', () => {
+    expect(needsServiceCodes({ query: 'x' } as any, null, null)).toBe(true)
+    expect(needsServiceCodes({ query: 'x' } as any, noCpt, noCpt)).toBe(true)
+    expect(needsServiceCodes({ query: 'x' } as any, withCpt, null)).toBe(false)
+    expect(needsServiceCodes({ query: 'x' } as any, null, withCpt)).toBe(false)
+    expect(needsServiceCodes({ query: 'x', cpt: ['73721'] } as any, null, null)).toBe(false)
   })
 })
