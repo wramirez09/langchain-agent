@@ -14,6 +14,7 @@
     "format": "prettier --write \"app\"",
     "ingest:commercial": "ts-node --transpile-only -P scripts/tsconfig.json scripts/ingestCommercialGuidelines.ts",
     "build:ncd-codes": "ts-node --transpile-only -P scripts/tsconfig.json scripts/ncdCodes/build.ts",
+    "build:cpt-descriptors": "ts-node --transpile-only -P scripts/tsconfig.json scripts/cptDescriptors/build.ts",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",

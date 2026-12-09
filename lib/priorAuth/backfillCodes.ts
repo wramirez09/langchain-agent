@@ -183,6 +183,13 @@ export function extractRetrievedCodes(
       { titleAsProcedure: true },
     );
     if (ncd) candidates.push(ncd);
+    // CPT codes for the service from the CMS fee-schedule code set, attached
+    // only when no coverage document had any. It carries no score, so any
+    // scored policy match wins over it.
+    const service = articleCodesAsMatch(
+      (parsed as { serviceCodes?: unknown })?.serviceCodes,
+    );
+    if (service) candidates.push(service);
 
     for (const match of candidates) {
       if (!match || typeof match !== "object") continue;
