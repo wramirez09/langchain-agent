@@ -17,6 +17,7 @@ jest.mock('@/lib/stripe', () => ({
 const fromMock = jest.fn()
 const adminCreateUser = jest.fn()
 const adminListUsers = jest.fn()
+const adminGetUserById = jest.fn()
 jest.mock('@/lib/supabaseAdmin', () => ({
   supabaseAdmin: {
     from: (...a: any[]) => fromMock(...a),
@@ -24,6 +25,7 @@ jest.mock('@/lib/supabaseAdmin', () => ({
       admin: {
         createUser: (...a: any[]) => adminCreateUser(...a),
         listUsers: (...a: any[]) => adminListUsers(...a),
+        getUserById: (...a: any[]) => adminGetUserById(...a),
       },
     },
   },
@@ -133,6 +135,67 @@ describe('stripe webhook POST', () => {
       }),
       { onConflict: 'stripe_subscription_id' },
     )
+  })
+
+  // In-app upgrades (lib/billing/upgradeCheckout) carry the user id, so a
+  // free user's subscription links to them without any email guessing.
+  describe('in-app upgrade: client_reference_id', () => {
+    const arrange = (clientRef: string) => {
+      constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            customer: 'cus_up',
+            subscription: 'sub_up',
+            client_reference_id: clientRef,
+            customer_details: { email: 'free@user.co' },
+          },
+        },
+      })
+      subsRetrieve.mockResolvedValue({
+        id: 'sub_up',
+        status: 'active',
+        metadata: { user_id: clientRef },
+        items: { data: [{ id: 'si_met', price: { recurring: { usage_type: 'metered' } } }] },
+        current_period_start: 1700000000,
+        current_period_end: 1702000000,
+      })
+      customersRetrieve.mockResolvedValue({ metadata: {} })
+      const maybe = jest.fn().mockResolvedValue({ data: null })
+      const profilesSelect = jest.fn(() => ({
+        eq: () => ({ maybeSingle: maybe }),
+        ilike: () => ({ maybeSingle: maybe }),
+      }))
+      const profilesUpsert = jest.fn().mockResolvedValue({ error: null })
+      const subsUpsert = jest.fn().mockResolvedValue({ error: null })
+      fromMock.mockImplementation((tbl: string) =>
+        tbl === 'profiles' ? { select: profilesSelect, upsert: profilesUpsert } : { upsert: subsUpsert },
+      )
+      adminCreateUser.mockResolvedValue({ data: { user: { id: 'minted' } }, error: null })
+      return { profilesSelect, subsUpsert }
+    }
+
+    it('links the subscription to the named user, with no lookup and no new user', async () => {
+      const { profilesSelect, subsUpsert } = arrange('u-free')
+      adminGetUserById.mockResolvedValue({ data: { user: { id: 'u-free' } }, error: null })
+
+      expect((await POST(makeReq('{}'))).status).toBe(200)
+      expect(adminGetUserById).toHaveBeenCalledWith('u-free')
+      expect(profilesSelect).not.toHaveBeenCalled()
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(subsUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'u-free', stripe_subscription_id: 'sub_up' }),
+        { onConflict: 'stripe_subscription_id' },
+      )
+    })
+
+    it('ignores an id that names no user and falls back to the usual resolution', async () => {
+      const { profilesSelect } = arrange('ghost')
+      adminGetUserById.mockResolvedValue({ data: { user: null }, error: { message: 'not found' } })
+
+      expect((await POST(makeReq('{}'))).status).toBe(200)
+      expect(profilesSelect).toHaveBeenCalled()
+    })
   })
 
   // Regression: a Dashboard-created / invoice-billed subscription emits no

@@ -18,6 +18,8 @@ import { Label } from "@/components/ui/label";
 // This page serves two distinct flows on the same URL:
 //  - "recovery": a password reset. /auth/callback has already exchanged the
 //    PKCE code, so a Supabase session exists and we update the password on it.
+//    With `?welcome=1` it is instead the end of a free-plan signup (the email
+//    link verified the address) and also writes the profile row.
 //  - "setup": post-Stripe-checkout account setup. No session yet; we hand the
 //    checkout session_id to the server, which verifies the paid session before
 //    setting the password via admin.
@@ -27,6 +29,8 @@ function UpdatePasswordFormCore() {
   const params = useSearchParams();
   const router = useRouter();
   const sessionId = params.get("session_id");
+  // Set by /api/auth/free-signup's email link: a new free-plan account.
+  const isWelcome = params.get("welcome") === "1";
   const [mode, setMode] = useState<Mode>("loading");
   const [email, setEmail] = useState((params.get("email") ?? "").toLowerCase());
   const [password, setPassword] = useState("");
@@ -61,6 +65,15 @@ function UpdatePasswordFormCore() {
           password,
         });
         if (updateError) throw new Error(updateError.message);
+        if (isWelcome) {
+          // Free-plan signup: the email link was the verification; now write
+          // the profile (name + terms) the Stripe webhook writes for paid ones.
+          const res = await fetch("/api/auth/complete-signup", { method: "POST" });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || "Could not finish setting up your account.");
+          }
+        }
         router.push("/agents");
         return;
       }
@@ -95,7 +108,8 @@ function UpdatePasswordFormCore() {
     }
   };
 
-  const isRecovery = mode === "recovery";
+  // A free-plan welcome is a recovery-mode session, but reads as account setup.
+  const isRecovery = mode === "recovery" && !isWelcome;
 
   return (
     <div className="flex  items-center justify-center bg-muted p-4">
@@ -116,7 +130,7 @@ function UpdatePasswordFormCore() {
               <p className="text-sm text-center text-destructive">{error}</p>
             )}
 
-            {!isRecovery && (
+            {mode === "setup" && (
               <div>
                 <Label>Email</Label>
                 <Input

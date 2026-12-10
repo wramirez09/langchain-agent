@@ -14,6 +14,9 @@ import { getRedis } from "@/lib/redis";
 // requests / sliding window, per tier. The per-key sub-limit is a fraction of
 // the org limit so a single key can't consume the whole org budget at once.
 const TIER_LIMITS: Record<string, { org: number; perKey: number; windowSec: number }> = {
+  // Free plan (lib/billing/planGate#effectiveTier). Its monthly quota is the
+  // real cap; this only stops a free account bursting through it in parallel.
+  free: { org: 10, perKey: 5, windowSec: 60 },
   standard: { org: 60, perKey: 30, windowSec: 60 },
   pro: { org: 300, perKey: 150, windowSec: 60 },
   enterprise: { org: 1200, perKey: 600, windowSec: 60 },
@@ -101,5 +104,30 @@ export async function checkRateLimit(
   } catch (err) {
     console.warn("⚠️ Rate limiter error — failing open:", err);
     return allowAll(cfg);
+  }
+}
+
+/**
+ * One fixed-budget sliding window keyed by an arbitrary subject — for
+ * unauthenticated surfaces (e.g. free signup, keyed by client IP) that have no
+ * org or key to hang the tiered limiter on. Fails open like `checkRateLimit`.
+ */
+export async function checkSubjectLimit(
+  name: string,
+  subject: string,
+  limit: number,
+  windowSec: number,
+): Promise<{ success: boolean; retryAfterSeconds: number }> {
+  const limiter = getLimiter(name, limit, windowSec);
+  if (!limiter) return { success: true, retryAfterSeconds: 0 };
+  try {
+    const r = await limiter.limit(subject);
+    return {
+      success: r.success,
+      retryAfterSeconds: r.success ? 0 : Math.max(1, Math.ceil((r.reset - Date.now()) / 1000)),
+    };
+  } catch (err) {
+    console.warn(`⚠️ Rate limiter (${name}) error — failing open:`, err);
+    return { success: true, retryAfterSeconds: 0 };
   }
 }

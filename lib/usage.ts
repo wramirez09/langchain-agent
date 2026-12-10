@@ -3,10 +3,8 @@ import { getStripe } from "@/lib/stripe";
 import Stripe from "stripe";
 import { withRetry, RETRY_CONFIGS } from "./retry";
 import { errorTracker, trackRetryError } from "./error-tracking";
-import {
-    getSubscriptionByUserId,
-    insertUsageLog,
-} from "./db/repositories/usage.repo";
+import { insertUsageLog } from "./db/repositories/usage.repo";
+import { getActiveSubscription } from "./billing/entitlement";
 
 export async function reportUsage({
     userId,
@@ -35,14 +33,15 @@ export async function reportUsage({
     }): Promise<Stripe.Billing.MeterEvent | null | undefined> {
     const stripe = getStripe();
 
-    // Bill the same person we gate. Entitlement is per-user
-    // (`userHasApiAccess(created_by)`), so billing must resolve the same way —
-    // this previously resolved the ORG OWNER's subscription when an orgId was
-    // passed, which meant a subscribing member passed the gate while their
-    // usage metered to someone else's subscription (or to nothing at all).
-    const subscription = await getSubscriptionByUserId(userId);
+    // Bill the same person, through the same query, that entitlement uses:
+    // metered <=> on the paid plan. `getActiveSubscription` returns only an
+    // active/trialing/past_due row, so free, comp and canceled users are logged
+    // below but never metered. Previously a canceled user's usage still posted
+    // meter events to a dead subscription (and was marked stripe_reported), and
+    // a resubscribed user's two rows made the lookup error and go unbilled.
+    const subscription = await getActiveSubscription(userId);
 
-    // Attempt Stripe metering when the tenant has an active metered subscription.
+    // Attempt Stripe metering when the user has an active metered subscription.
     // This is decoupled from the usage_logs record below: usage is ALWAYS logged
     // regardless of whether (or if) Stripe is billed, so usage_logs reflects real
     // usage — for the /usage rollups, analytics, and quotas — not only billed events.

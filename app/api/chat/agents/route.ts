@@ -5,6 +5,7 @@ import { getUserFromRequest } from "../../../../lib/auth/getUserFromRequest";
 import { errorTracker } from "@/lib/error-tracking";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { runAgent } from "@/lib/handlers/runAgent";
+import { checkQuota, upgradeUrl } from "@/lib/billing/entitlement";
 import type { ErrorResponder } from "@/lib/handlers/types";
 
 // Vercel Pro plan ceiling. Mobile agent runs commonly take 45-65s; web
@@ -164,6 +165,24 @@ export async function POST(req: NextRequest) {
           { status: 429, headers: { ...cors, "Retry-After": "3600" } },
         );
       }
+    }
+
+    /* ---------- FREE-PLAN QUOTA ---------- */
+    // The daily cap above is a cost-runaway guard for everyone; this is the
+    // monthly free-plan allowance. Paid and comp users pass without a count.
+    const quota = await checkQuota(userId!, "screening");
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          error: "QUOTA_EXCEEDED",
+          requestId: null,
+          used: quota.used,
+          limit: quota.limit,
+          resetsAt: quota.resetsAt,
+          upgradeUrl: upgradeUrl(),
+        },
+        { status: 402, headers: cors },
+      );
     }
 
     /* ---------- EXECUTE ---------- */

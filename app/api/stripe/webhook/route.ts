@@ -86,7 +86,17 @@ export async function POST(req: Request) {
         const resolveUserId = async (
             stripeCustomerId: string,
             email: string | null,
+            userIdHint: string | null = null,
         ): Promise<string | null> => {
+            // An in-app upgrade (lib/billing/upgradeCheckout) names the user
+            // outright. Trust it only if that auth user exists — the id came
+            // from our own server, but a stale or foreign id must not mint a
+            // profile for a user that isn't there.
+            if (userIdHint) {
+                const { data: hinted } = await supabaseAdmin.auth.admin.getUserById(userIdHint);
+                if (hinted?.user?.id) return hinted.user.id;
+            }
+
             const { data: byCustomer } = await supabaseAdmin
                 .from("profiles")
                 .select("id")
@@ -134,6 +144,7 @@ export async function POST(req: Request) {
             stripeCustomerId: string,
             subs: Stripe.Subscription,
             emailHint: string | null,
+            userIdHint: string | null = null,
         ) => {
             const normalized = normalizeSubscription(subs);
             const isActive =
@@ -147,7 +158,11 @@ export async function POST(req: Request) {
                 }
             }
 
-            let userId = await resolveUserId(stripeCustomerId, email);
+            let userId = await resolveUserId(
+                stripeCustomerId,
+                email,
+                userIdHint ?? subs.metadata?.user_id ?? null,
+            );
 
             if (!userId) {
                 if (!email) return null;
@@ -228,6 +243,7 @@ export async function POST(req: Request) {
                 stripeCustomerId,
                 subs,
                 session.customer_details?.email ?? session.customer_email ?? null,
+                session.client_reference_id ?? session.metadata?.user_id ?? null,
             );
         }
 

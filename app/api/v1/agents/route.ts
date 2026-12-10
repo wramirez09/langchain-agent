@@ -3,7 +3,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { resolveApiAuth, touchApiKey } from "@/lib/auth/resolveApiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
+import { planGate, quotaGate } from "@/lib/billing/planGate";
 import { runAgent } from "@/lib/handlers/runAgent";
 import { RequestBodySchema } from "@/app/api/chat/agents/route";
 import {
@@ -40,14 +40,15 @@ export async function POST(req: NextRequest) {
     return apiError("forbidden", "This key is not scoped for the agents endpoint.", 403);
   }
 
-  /* ---------- PLAN / API ACCESS ---------- */
-  const access = await userHasApiAccess(auth.createdBy);
-  if (!access.allowed) {
-    return apiError("payment_required", "The API requires an active subscription.", 402);
-  }
+  /* ---------- PLAN ----------
+   * Resolve the plan (and the free rate-limit tier) only. The screening quota
+   * is checked after the idempotency lookup below, so a retry of the run that
+   * spent the last free screening replays its stored result instead of 402. */
+  const gate = await planGate(auth.createdBy, null, auth.tier);
+  if (!gate.ok) return gate.response;
 
   /* ---------- RATE LIMIT ---------- */
-  const rl = await checkRateLimit(auth.orgId, auth.apiKeyId, auth.tier);
+  const rl = await checkRateLimit(auth.orgId, auth.apiKeyId, gate.tier);
   const rlHeaders = rateLimitHeaders(rl);
   if (!rl.success) return rateLimitedResponse(rl);
 
@@ -85,6 +86,12 @@ export async function POST(req: NextRequest) {
   });
   if (idem.kind === "replay" || idem.kind === "conflict") return idem.response;
   const commit = idem.kind === "proceed" ? idem.commit : async (r: Response) => r;
+
+  /* ---------- QUOTA ----------
+   * Committing a >=400 releases the idempotency slot, so the caller can retry
+   * with the same key after upgrading. */
+  const overQuota = await quotaGate(auth.createdBy, "screening", gate.plan);
+  if (overQuota) return commit(overQuota);
 
   waitUntil(touchApiKey(auth.apiKeyId));
 

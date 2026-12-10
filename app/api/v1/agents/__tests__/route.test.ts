@@ -6,9 +6,11 @@ const resolveMock = jest.fn()
 const rateMock = jest.fn()
 const runAgentMock = jest.fn()
 const accessMock = jest.fn()
+const quotaMock = jest.fn()
 
-jest.mock('@/lib/billing/apiAccess', () => ({
-  userHasApiAccess: (...a: any[]) => accessMock(...a),
+jest.mock('@/lib/billing/planGate', () => ({
+  planGate: (...a: any[]) => accessMock(...a),
+  quotaGate: (...a: any[]) => quotaMock(...a),
 }))
 jest.mock('@/lib/auth/resolveApiAuth', () => ({
   resolveApiAuth: (...a: any[]) => resolveMock(...a),
@@ -41,12 +43,33 @@ describe('POST /api/v1/agents — gate rails', () => {
     rateMock.mockReset()
     runAgentMock.mockReset()
     accessMock.mockReset()
-    accessMock.mockResolvedValue({ allowed: true, reason: 'ok' })
+    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
+    quotaMock.mockReset()
+    quotaMock.mockResolvedValue(null)
   })
 
-  it('402 when the caller has no active subscription', async () => {
+  it('resolves the plan without spending quota at the PLAN stage', async () => {
     resolveMock.mockResolvedValue(authFor(['agents']))
-    accessMock.mockResolvedValue({ allowed: false, reason: 'no_subscription' })
+    rateMock.mockResolvedValue(okLimit)
+    runAgentMock.mockResolvedValue(new Response('{}', { status: 200 }))
+    await POST(req())
+    expect(accessMock).toHaveBeenCalledWith('u1', null, 'standard')
+    expect(quotaMock).toHaveBeenCalledWith('u1', 'screening', 'paid')
+  })
+
+  it('402 when a free caller is over the screening quota', async () => {
+    resolveMock.mockResolvedValue(authFor(['agents']))
+    rateMock.mockResolvedValue(okLimit)
+    accessMock.mockResolvedValue({ ok: true, plan: 'free', tier: 'free' })
+    quotaMock.mockResolvedValue(new Response(JSON.stringify({ error: { code: 'quota_exceeded' } }), { status: 402 }))
+    const r = await POST(req())
+    expect(r.status).toBe(402)
+    expect(runAgentMock).not.toHaveBeenCalled()
+  })
+
+  it('a PLAN-stage refusal stops before the limiter', async () => {
+    resolveMock.mockResolvedValue(authFor(['agents']))
+    accessMock.mockResolvedValue({ ok: false, response: new Response('{}', { status: 402 }) })
     const r = await POST(req())
     expect(r.status).toBe(402)
     expect(rateMock).not.toHaveBeenCalled()
@@ -61,7 +84,7 @@ describe('POST /api/v1/agents — gate rails', () => {
     ['403', () => resolveMock.mockResolvedValue(authFor(['chat']))],
     ['402', () => {
       resolveMock.mockResolvedValue(authFor(['agents']))
-      accessMock.mockResolvedValue({ allowed: false, reason: 'no_subscription' })
+      accessMock.mockResolvedValue({ ok: false, response: new Response(JSON.stringify({ error: { code: 'quota_exceeded' } }), { status: 402 }) })
     }],
   ])('%s carries no rate-limit headers (never reached the limiter)', async (_label, arrange) => {
     arrange()

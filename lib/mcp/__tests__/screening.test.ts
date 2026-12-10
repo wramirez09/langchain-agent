@@ -41,12 +41,17 @@ let server: McpServer;
 let client: Client;
 let metered: string[];
 
-async function connect(scopes: string[] = ["agents"]): Promise<void> {
+async function connect(
+  scopes: string[] = ["agents"],
+  quota: (kind: "screening" | "lookup") => Promise<string | null> = async () =>
+    null,
+): Promise<void> {
   metered = [];
   server = new McpServer({ name: "test", version: "0.0.0" });
   registerScreeningTool(server, {
     auth: { ...auth, scopes },
     meter: (t) => metered.push(t),
+    quota,
   });
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "harness", version: "1.0.0" });
@@ -75,6 +80,52 @@ describe("run_prior_auth_screening", () => {
     await connect(["chat"]);
     const { tools } = await client.listTools();
     expect(tools).toEqual([]);
+  });
+
+  it("refuses a free caller over quota without a run, releasing the idempotency slot", async () => {
+    const quota = jest.fn(async () => "Free plan limit reached");
+    const commit = jest.fn(async (r: Response) => r);
+    beginMock.mockResolvedValue({ kind: "proceed", commit });
+    await connect(["agents"], quota);
+
+    const result: any = await client.callTool({
+      name: "run_prior_auth_screening",
+      arguments: ARGS,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe("Free plan limit reached");
+    expect(quota).toHaveBeenCalledWith("screening");
+    // A >=400 commit is what releases the in-flight slot.
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0].status).toBe(402);
+    expect(runAgentMock).not.toHaveBeenCalled();
+  });
+
+  it("replays a finished run to a retrying client even once the quota is spent", async () => {
+    // The run that used the last free screening timed out client-side; its
+    // retry must get the stored result, not a quota refusal.
+    const quota = jest.fn(async () => "Free plan limit reached");
+    beginMock.mockResolvedValue({
+      kind: "replay",
+      response: jsonResponse({
+        threadId: "11111111-1111-1111-1111-111111111111",
+        messages: [
+          { role: "user", content: "MRI knee" },
+          { role: "assistant", content: ARTIFACT },
+        ],
+      }),
+    });
+    await connect(["agents"], quota);
+
+    const result: any = await client.callTool({
+      name: "run_prior_auth_screening",
+      arguments: ARGS,
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(quota).not.toHaveBeenCalled();
+    expect(runAgentMock).not.toHaveBeenCalled();
   });
 
   it("returns the artifact as structured content", async () => {

@@ -210,6 +210,32 @@ introspection to MCP clients (Claude Code, Claude Desktop, Cursor) over
 
 All `/agents/*` and `/protected/*` routes require authentication. Terms acceptance is stored as `term_of_agreement` boolean on the `profiles` table.
 
+### Plans and billing (`lib/billing/`)
+
+`entitlement.ts` is the single source of truth for both "what plan is this
+user on" and "which subscription do we bill" — `getActiveSubscription()` feeds
+`getEntitlement()` and `reportUsage()` alike, so **metered ⇔ paid**.
+
+- **paid**: a `subscriptions` row in `active`/`trialing`/`past_due`.
+- **comp**: a `plan_overrides` row (admin-created accounts) — unlimited,
+  never metered. Set it in the Supabase dashboard for new admin-created users.
+- **free**: everyone else, canceled subscribers included. Capped per UTC month
+  by counting the user's own `usage_logs` (`screening` = `orchestrator`;
+  `lookup` = `chat` + `mcp_*`). `reportUsage` logs every call whether or not
+  Stripe is billed, which is what makes the count possible.
+
+Enforcement: `planGate()` is the PLAN stage of `/v1/*` (402 `quota_exceeded`,
+and the `free` rate-limit tier); the MCP route resolves the plan only and each
+tool calls `ctx.quota()` so `tools/list`/`whoami`/`usage` keep working at the
+cap; `/api/chat/agents` returns `{ error: "QUOTA_EXCEEDED" }` (402). The count
+is of completed runs, so concurrent runs can overshoot slightly — accepted.
+
+Free signup skips Stripe: `/api/auth/free-signup` (Supabase email link,
+per-IP limited) → `/auth/callback` → password form with `?welcome=1` →
+`/api/auth/complete-signup` writes the profile. Upgrades go through
+`upgradeCheckout.ts`, which sets `client_reference_id` so the webhook links by
+user id; `/api/stripe/billing` hands free users that checkout instead of a 404.
+
 ## Environment Variables
 
 See `.env.example` for the full contract — every variable with a one-line

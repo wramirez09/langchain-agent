@@ -12,9 +12,12 @@ interface TermsAcceptanceFormProps {
   email: string;
   name: string;
   onAccepted: () => void;
+  /** Free signups go on to an email link, not to payment. Default "paid". */
+  plan?: 'free' | 'paid';
 }
 
-export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptanceFormProps) {
+export function TermsAcceptanceForm({ email, name, onAccepted, plan = 'paid' }: TermsAcceptanceFormProps) {
+  const isFree = plan === 'free';
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [aiAgreementAccepted, setAiAgreementAccepted] = useState(false);
@@ -121,6 +124,8 @@ export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptance
               <LoaderCircle className="animate-spin h-4 w-4" />
               Processing...
             </span>
+          ) : isFree ? (
+            'Create Free Account'
           ) : (
             'Continue to Payment'
           )}
@@ -128,7 +133,9 @@ export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptance
       </div>
 
       <p className="text-xs text-muted-foreground text-center">
-        By continuing, you authorize NoteDoctorAito charge your payment method for the subscription fees.
+        {isFree
+          ? "No payment method is required. We'll email you a link to finish creating your account."
+          : 'By continuing, you authorize NoteDoctorAi to charge your payment method for the subscription fees.'}
       </p>
 
       <LegalDocumentModal

@@ -2,19 +2,19 @@ jest.mock('@/lib/stripe', () => ({
   getStripe: jest.fn(),
 }))
 jest.mock('@/lib/db/repositories/usage.repo', () => ({
-  getSubscriptionByUserId: jest.fn(),
   insertUsageLog: jest.fn(),
+}))
+jest.mock('@/lib/billing/entitlement', () => ({
+  getActiveSubscription: jest.fn(),
 }))
 
 import { reportUsage } from '../usage'
 import { getStripe } from '@/lib/stripe'
-import {
-  getSubscriptionByUserId,
-  insertUsageLog,
-} from '@/lib/db/repositories/usage.repo'
+import { insertUsageLog } from '@/lib/db/repositories/usage.repo'
+import { getActiveSubscription } from '@/lib/billing/entitlement'
 
 const mockedGetStripe = getStripe as jest.Mock
-const mockedSub = getSubscriptionByUserId as jest.Mock
+const mockedSub = getActiveSubscription as jest.Mock
 const mockedLog = insertUsageLog as jest.Mock
 
 describe('reportUsage', () => {
