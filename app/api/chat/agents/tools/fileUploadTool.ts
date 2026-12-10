@@ -166,7 +166,9 @@ export class FileUploadTool extends StructuredTool<
       });
       formData.append("query", query); // Add the query to the form data
 
-      // 4. Send the POST request to the Next.js API endpoint.
+      // 4. Send the POST request to the Next.js API endpoint. That route was
+      //    deleted with the rest of the retrieval starter; this tool is not
+      //    registered and never worked (see CLAUDE.md).
       const apiUrl = "/api/retrieval/ingest";
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 30000);
