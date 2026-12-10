@@ -22,8 +22,8 @@ export class ChatStreamError extends Error {
 }
 
 /**
- * Core chat handler shared by the internal route (app/api/chat) and the public
- * API route (app/api/v1/chat). Returns a byte stream of the assistant's
+ * Core chat handler for the public API route (app/api/v1/chat), which also
+ * backs the dashboard playground. Returns a byte stream of the assistant's
  * markdown answer, with usage metered on completion. Throws
  * {@link ChatStreamError} if the stream can't be established. Auth + error
  * envelopes stay in the route.
