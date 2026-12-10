@@ -8,58 +8,36 @@ const wrap = (ui: React.ReactNode) => (
 )
 
 describe('PriorAuthTabs', () => {
-  it('renders the desktop Request and Report tabs', () => {
-    render(wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={() => {}} />))
-    // Request and Report each exist twice: the phone/tablet tab and the desktop tab.
-    expect(screen.getAllByRole('button', { name: 'Request' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Report' })).toHaveLength(2)
+  // The request form moved to the sidebar fly-out, so the tabs are the same
+  // two at every size.
+  it('renders one Ai Assistant tab and one Report tab', () => {
+    render(wrap(<PriorAuthTabs />))
+    expect(screen.getAllByRole('button', { name: 'Ai Assistant' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Report' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Request' })).not.toBeInTheDocument()
   })
 
-  it('Report button switches the active tab', async () => {
+  it('starts on the assistant', () => {
+    render(wrap(<PriorAuthTabs />))
+    expect(screen.getByRole('button', { name: 'Ai Assistant' }).className).toMatch(/border-blue-600/)
+  })
+
+  it('Report switches the active tab', async () => {
     const user = userEvent.setup()
-    render(wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={() => {}} />))
-    const outputBtns = screen.getAllByRole('button', { name: 'Report' })
-    // Click the desktop one (last)
-    await user.click(outputBtns[outputBtns.length - 1])
-    expect(outputBtns[outputBtns.length - 1].className).toMatch(/border-blue-600/)
+    render(wrap(<PriorAuthTabs />))
+    const report = screen.getByRole('button', { name: 'Report' })
+    await user.click(report)
+    expect(report.className).toMatch(/border-blue-600/)
+    expect(screen.getByRole('button', { name: 'Ai Assistant' }).className).not.toMatch(/border-blue-600/)
   })
 
-  it('Swap Layout button toggles layout', async () => {
-    const user = userEvent.setup()
-    const setSwapped = jest.fn()
-    render(
-      wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={setSwapped} />)
-    )
-    await user.click(screen.getByRole('button', { name: /Swap Layout/i }))
-    expect(setSwapped).toHaveBeenCalledWith(true)
-  })
-
-  it('shows the phone/tablet tabs (Request, Ai Assistant, Report)', async () => {
-    const user = userEvent.setup()
-    render(
-      wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={() => {}} />)
-    )
-    const assistant = screen.getByRole('button', { name: 'Ai Assistant' })
-    await user.click(assistant)
-    expect(assistant.className).toMatch(/border-blue-600/)
-  })
-
-  // jsdom applies no CSS, so check the classes that do the hiding: each label
-  // must render as exactly one phone/tablet tab and one desktop tab, never two
-  // visible at the same width.
-  it('shows only one set of tabs at each size', () => {
-    render(wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={() => {}} />))
-    for (const name of ['Request', 'Report']) {
-      const [phone, desktop] = screen.getAllByRole('button', { name })
-      expect(phone.className.split(' ')).toContain('md:hidden')
-      expect(desktop.className.split(' ')).toContain('hidden')
-      expect(desktop.className.split(' ')).toContain('md:flex')
-      expect(desktop.className.split(' ')).not.toContain('flex')
-    }
+  it('no longer offers Swap Layout', () => {
+    render(wrap(<PriorAuthTabs />))
+    expect(screen.queryByRole('button', { name: /Swap Layout/i })).not.toBeInTheDocument()
   })
 
   it('keeps Saved named for screen readers when its label is hidden', () => {
-    render(wrap(<PriorAuthTabs isLayoutSwapped={false} setIsLayoutSwapped={() => {}} />))
+    render(wrap(<PriorAuthTabs />))
     expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument()
   })
 })

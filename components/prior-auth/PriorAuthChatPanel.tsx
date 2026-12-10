@@ -17,6 +17,8 @@ import {
   Sparkles,
   Paperclip,
   ArrowDown,
+  ClipboardPen,
+  Footprints,
 } from "lucide-react";
 import { IconSend2 } from "@tabler/icons-react";
 import { ChatMessageBubble } from "@/components/ChatMessageBubble";
@@ -38,7 +40,6 @@ interface PriorAuthChatPanelProps {
   /** A saved query is being re-applied: show an artifact skeleton below the
    * restored user request until the full turn swaps in. */
   isRestoring?: boolean;
-  isLayoutSwapped: boolean;
   onSubmit: (e?: FormEvent) => void;
   onStop: () => void;
   onClear: () => void;
@@ -47,6 +48,14 @@ interface PriorAuthChatPanelProps {
   onSaveQuery?: () => void;
   /** Fires a screening from a de-identified note the user attached. */
   onNoteQuery?: (query: string) => void;
+  /**
+   * Turns rendered between chat messages that are not part of the useChat
+   * transcript -- the A2UI request forms the assistant builds from a typed
+   * note. `afterIndex` is how many messages precede the turn.
+   */
+  extraTurns?: { key: string; afterIndex: number; node: React.ReactNode }[];
+  /** Start the guided walkthrough (the request, step by step, in the chat). */
+  onStartGuide?: () => void;
 }
 
 export function PriorAuthChatPanel({
@@ -54,7 +63,6 @@ export function PriorAuthChatPanel({
   sourcesForMessages,
   isProcessing,
   isRestoring,
-  isLayoutSwapped,
   onSubmit,
   onStop,
   onClear,
@@ -62,9 +70,15 @@ export function PriorAuthChatPanel({
   saved,
   onSaveQuery,
   onNoteQuery,
+  extraTurns = [],
+  onStartGuide,
 }: PriorAuthChatPanelProps) {
+  const turnsAfter = (n: number) =>
+    extraTurns
+      .filter((t) => t.afterIndex === n)
+      .map((t) => <React.Fragment key={t.key}>{t.node}</React.Fragment>);
   const { chatInput, setChatInput } = usePriorAuthChat();
-  const { activeFormTab } = usePriorAuthUi();
+  const { activeFormTab, setFormFlyoutOpen } = usePriorAuthUi();
 
   // A generation is in flight but the artifact hasn't started streaming yet:
   // the last message is still the user's request (or an intermediate step).
@@ -146,7 +160,6 @@ export function PriorAuthChatPanel({
         className={cn(
           "flex flex-col flex-1 min-h-0 bg-card rounded-lg border border-border panel-shadow overflow-hidden",
           activeFormTab !== "chat" && "hidden md:flex",
-          isLayoutSwapped && "md:order-1",
         )}
       >
         <div className="px-6 py-4 border-b border-border flex items-center justify-between flex-shrink-0">
@@ -192,7 +205,7 @@ export function PriorAuthChatPanel({
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3"
           >
-            {messages.length === 0 && !isRestoring ? (
+            {messages.length === 0 && !isRestoring && extraTurns.length === 0 ? (
               // min-h-full, not h-full: centred when it fits, but on phones it grows
               // and scrolls instead of justify-center clipping the heading off the top.
               <div className="flex flex-col items-center justify-center min-h-full text-center px-4 py-8">
@@ -217,11 +230,36 @@ export function PriorAuthChatPanel({
                 <h2 className="text-2xl md:text-[28px] font-extrabold tracking-[-0.025em] leading-[1.15] text-foreground mb-2 dark:bg-gradient-to-br dark:from-accent-foreground dark:to-primary dark:bg-clip-text dark:text-transparent">
                   Let&apos;s check your prior authorization readiness
                 </h2>
-                <p className="text-sm text-muted-foreground max-w-sm mb-5">
-                  Complete the request form and click &quot;Generate
-                  Authorization&quot; for a full coverage and documentation
-                  review — or ask a quick question to get started.
+                <p className="text-sm text-muted-foreground max-w-sm mb-4">
+                  I can walk you through the request step by step right here,
+                  you can open the full form from the sidebar, or paste a
+                  clinical note and I&apos;ll fill the form in for you.
                 </p>
+                <div className="mb-5 flex flex-wrap items-center justify-center gap-2">
+                  {onStartGuide && (
+                    <button
+                      type="button"
+                      onClick={onStartGuide}
+                      className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-blue-700 transition-colors"
+                    >
+                      <Footprints size={16} strokeWidth={1.7} aria-hidden="true" />
+                      Guide me through a request
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFormFlyoutOpen(true)}
+                    className={cn(
+                      "inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold transition-colors",
+                      onStartGuide
+                        ? "border border-border bg-card text-foreground-soft hover:bg-accent"
+                        : "bg-primary text-primary-foreground hover:bg-blue-700",
+                    )}
+                  >
+                    <ClipboardPen size={16} strokeWidth={1.7} aria-hidden="true" />
+                    Open request form
+                  </button>
+                </div>
                 <div className="flex flex-col gap-2 w-full max-w-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-faint">
                     Try asking
@@ -244,9 +282,15 @@ export function PriorAuthChatPanel({
               </div>
             ) : (
               <>
+                {turnsAfter(0)}
                 {messages.map((m, i) => {
                   if (m.role === "system")
-                    return <IntermediateStep key={m.id} message={m} />;
+                    return (
+                      <React.Fragment key={m.id}>
+                        <IntermediateStep message={m} />
+                        {turnsAfter(i + 1)}
+                      </React.Fragment>
+                    );
                   const sourceKey = i.toString();
                   const isLastMessage = i === messages.length - 1;
                   // The request under screening is the newest user message, which
@@ -258,14 +302,16 @@ export function PriorAuthChatPanel({
                   const phiChecking =
                     checkingRequest && m.role === "user" && i === lastUserIndex;
                   return (
-                    <ChatMessageBubble
-                      key={m.id}
-                      message={m}
-                      sources={sourcesForMessages[sourceKey] as unknown[]}
-                      isLastMessage={isLastMessage}
-                      isLoading={isLastMessage && isProcessing}
-                      phiChecking={phiChecking}
-                    />
+                    <React.Fragment key={m.id}>
+                      <ChatMessageBubble
+                        message={m}
+                        sources={sourcesForMessages[sourceKey] as unknown[]}
+                        isLastMessage={isLastMessage}
+                        isLoading={isLastMessage && isProcessing}
+                        phiChecking={phiChecking}
+                      />
+                      {turnsAfter(i + 1)}
+                    </React.Fragment>
                   );
                 })}
                 {isRestoring && (

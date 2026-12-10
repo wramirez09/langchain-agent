@@ -49,6 +49,7 @@ import { toast } from 'sonner'
 import {
   PriorAuthProvider,
   usePriorAuthChat,
+  usePriorAuthUi,
 } from '../providers/PriorAuthProvider'
 import { MobileSidebarProvider } from '../providers/MobileSidebarProvider'
 
@@ -113,6 +114,37 @@ describe('AppSidebar', () => {
     const exportBtn = exportBtns.find((b) => /Export/.test(b.textContent || '')) ||
       screen.getByText('Export').closest('button')!
     expect((exportBtn as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('New Request toggles the request-form fly-out and shows the Requests view', async () => {
+    const user = userEvent.setup()
+    const onViewChange = jest.fn()
+    function FlyoutProbe() {
+      const { formFlyoutOpen } = usePriorAuthUi()
+      return <span data-testid="flyout-state">{formFlyoutOpen ? 'open' : 'closed'}</span>
+    }
+    await renderSidebar(
+      <>
+        <AppSidebar activeView="export" onViewChange={onViewChange} />
+        <FlyoutProbe />
+      </>
+    )
+    const btn = screen.getByRole('button', { name: 'New Request' })
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('flyout-state')).toHaveTextContent('closed')
+
+    await user.click(btn)
+    expect(screen.getByTestId('flyout-state')).toHaveTextContent('open')
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    expect(onViewChange).toHaveBeenCalledWith('auth')
+
+    await user.click(btn)
+    expect(screen.getByTestId('flyout-state')).toHaveTextContent('closed')
+  })
+
+  it('publishes the rail width for the fly-out', async () => {
+    await renderSidebar(<AppSidebar activeView="auth" onViewChange={() => {}} />)
+    expect(document.documentElement.style.getPropertyValue('--rail-w')).toBe('76px')
   })
 
   it('Logout signs out and pushes to /auth/login', async () => {

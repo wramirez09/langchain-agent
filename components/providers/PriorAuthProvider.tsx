@@ -215,16 +215,30 @@ interface UiContextState {
   // sidebar's "Saved" item can open the palette from outside the view tree.
   savedSheetOpen: boolean;
   setSavedSheetOpen: (open: boolean) => void;
+  // The request form lives in a fly-out opened from the sidebar rail, so its
+  // visibility is shared state too: the rail toggles it, PriorAuthView
+  // renders it.
+  formFlyoutOpen: boolean;
+  setFormFlyoutOpen: (open: boolean) => void;
 }
 
 const UiContext = createContext<UiContextState | undefined>(undefined);
 
 function UiProvider({ children }: { children: ReactNode }) {
-  const [activeFormTab, setActiveFormTab] = useState<FormTab>("pre-auth");
+  // The form is no longer a tab, so the assistant is the default view.
+  const [activeFormTab, setActiveFormTab] = useState<FormTab>("chat");
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
+  const [formFlyoutOpen, setFormFlyoutOpen] = useState(false);
   return (
     <UiContext.Provider
-      value={{ activeFormTab, setActiveFormTab, savedSheetOpen, setSavedSheetOpen }}
+      value={{
+        activeFormTab,
+        setActiveFormTab,
+        savedSheetOpen,
+        setSavedSheetOpen,
+        formFlyoutOpen,
+        setFormFlyoutOpen,
+      }}
     >
       {children}
     </UiContext.Provider>

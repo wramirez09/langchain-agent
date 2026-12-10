@@ -1,9 +1,7 @@
 "use client";
 
 import React, { useId, useRef } from "react";
-import { motion } from "framer-motion";
 import { Send, LoaderCircle, Info } from "lucide-react";
-import { FIELD_ICONS, type FieldIconKey } from "@/components/prior-auth/fieldIcons";
 import Select from "react-select";
 import CreatableSelect from "react-select/creatable";
 import { Button } from "@/components/ui/button";
@@ -12,82 +10,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/utils/cn";
-import { data as stateData } from "@/app/agents/metaData/states";
+import { FieldIcon, disabledSelectStyles, selectStyles, stateOptions } from "@/components/prior-auth/formControls";
 import { ncdOptions } from "@/data/ncdOptions";
 import { type SelectOption } from "@/data/selectOptions";
-import { usePriorAuthForm, usePriorAuthUi } from "@/components/providers/PriorAuthProvider";
-
-function FieldIcon({ field }: { field: FieldIconKey }) {
-  const { Icon, color } = FIELD_ICONS[field];
-  return (
-    <Icon
-      size={13}
-      strokeWidth={1}
-      className="field-icon"
-      style={{ "--field-icon": color } as React.CSSProperties}
-    />
-  );
-}
-
-const stateOptions = stateData.map((s) => ({ value: s.description, label: s.description }));
-
-// react-select paints through emotion, so the Tailwind tokens never reach it.
-// CSS custom properties do resolve inside these style objects, so the control
-// follows the theme with no JS theme detection and no re-render on switch.
-// The surface keys matter: without an explicit backgroundColor, react-select
-// falls back to its own white and the control stays light on Theme B.
-const selectStyles = {
-  control: (base: any, state: any) => ({
-    ...base,
-    minHeight: "36px",
-    fontSize: "14px",
-    backgroundColor: "hsl(var(--card))",
-    borderColor: state.isFocused ? "hsl(var(--ring))" : "hsl(var(--border))",
-    borderRadius: "8px",
-    color: "hsl(var(--foreground))",
-    boxShadow: state.isFocused ? "0 0 0 1px hsl(var(--ring))" : "none",
-    "&:hover": { borderColor: "hsl(var(--primary) / 0.5)" },
-  }),
-  placeholder: (base: any) => ({ ...base, color: "hsl(var(--muted-foreground))" }),
-  // globals.css forces <input> to 16px !important, but react-select sizes the input from a
-  // hidden copy of the text at the control's 14px, so typed text outgrew its box and
-  // scrolled left. Measure at 16px and let the input fill the row.
-  input: (base: any) => ({
-    ...base,
-    color: "hsl(var(--foreground))",
-    fontSize: "16px",
-    gridTemplateColumns: "0 1fr",
-  }),
-  singleValue: (base: any) => ({ ...base, color: "hsl(var(--foreground))" }),
-  multiValue: (base: any) => ({ ...base, backgroundColor: "hsl(var(--muted))" }),
-  multiValueLabel: (base: any) => ({ ...base, color: "hsl(var(--foreground))" }),
-  menu: (base: any) => ({
-    ...base,
-    borderRadius: "8px",
-    overflow: "hidden",
-    backgroundColor: "hsl(var(--popover))",
-    border: "1px solid hsl(var(--border))",
-  }),
-  option: (base: any, state: any) => ({
-    ...base,
-    backgroundColor: state.isSelected
-      ? "hsl(var(--primary))"
-      : state.isFocused
-        ? "hsl(var(--accent))"
-        : "transparent",
-    color: state.isSelected
-      ? "hsl(var(--primary-foreground))"
-      : "hsl(var(--popover-foreground))",
-  }),
-  dropdownIndicator: (base: any) => ({ ...base, color: "hsl(var(--muted-foreground))" }),
-  clearIndicator: (base: any) => ({ ...base, color: "hsl(var(--muted-foreground))" }),
-  indicatorSeparator: (base: any) => ({ ...base, backgroundColor: "hsl(var(--border))" }),
-};
+import { usePriorAuthForm } from "@/components/providers/PriorAuthProvider";
 
 interface PriorAuthFormPanelProps {
   guidelinesOptions: SelectOption[];
   isProcessing: boolean;
-  isLayoutSwapped: boolean;
   onGenerate: () => void;
   onCancel: () => void;
 }
@@ -95,12 +25,10 @@ interface PriorAuthFormPanelProps {
 export function PriorAuthFormPanel({
   guidelinesOptions,
   isProcessing,
-  isLayoutSwapped,
   onGenerate,
   onCancel,
 }: PriorAuthFormPanelProps) {
   const { formFields, updateFormField, openAccordions, setOpenAccordions } = usePriorAuthForm();
-  const { activeFormTab } = usePriorAuthUi();
   // react-select numbers its instances with a module counter, which differs
   // between the server render and hydration. useId is stable across both.
   const selectId = useId();
@@ -114,16 +42,10 @@ export function PriorAuthFormPanel({
   };
 
   return (
-    <motion.div
-      layout
-      transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-      className={cn(
-        "flex flex-col flex-1 min-h-0 bg-card rounded-lg border border-border panel-shadow overflow-hidden",
-        activeFormTab !== "pre-auth" && "hidden md:flex",
-        isLayoutSwapped && "md:order-2"
-      )}
-    >
-      <div className="px-6 pt-6 pb-2 flex-shrink-0 bottom-1 border-b border-border mb-2">
+    // Fills the sidebar fly-out (RequestFormFlyout), which supplies the panel
+    // edge and shadow.
+    <div className="flex flex-col flex-1 min-h-0 bg-card overflow-hidden">
+      <div className="pl-6 pr-14 pt-6 pb-2 flex-shrink-0 bottom-1 border-b border-border mb-2">
         <h3 className="text-sm font-semibold text-foreground">Request Details</h3>
       </div>
 
@@ -191,14 +113,7 @@ export function PriorAuthFormPanel({
               instanceId={`${selectId}-state`}
               placeholder="FL, CA, NY, etc."
               classNamePrefix="react-select"
-              styles={{
-                ...selectStyles,
-                control: (base: any, state: any) => ({
-                  ...selectStyles.control(base, state),
-                  opacity: formFields.guidelines === "Commercial" ? 0.5 : 1,
-                  cursor: formFields.guidelines === "Commercial" ? "not-allowed" : "default",
-                }),
-              }}
+              styles={disabledSelectStyles(formFields.guidelines === "Commercial")}
             />
             {formFields.guidelines === "Commercial" && (
               <p className="text-xs text-muted-foreground mt-1">
@@ -344,6 +259,6 @@ export function PriorAuthFormPanel({
           © {new Date().getFullYear()} NoteDoctorAI. All rights reserved.
         </p>
       </div>
-    </motion.div>
+    </div>
   );
 }
