@@ -26,7 +26,6 @@ function AcceptTermsContent() {
     const restoring = !emailParam || !nameParam;
     const planParam =
       searchParams.get('plan') ?? (restoring ? localStorage.getItem('signup_plan') : null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlan(planParam === 'free' ? 'free' : 'paid');
     if (planParam) localStorage.setItem('signup_plan', planParam === 'free' ? 'free' : 'paid');
 
