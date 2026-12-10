@@ -54,7 +54,7 @@ describe('POST /api/v1/agents — gate rails', () => {
     runAgentMock.mockResolvedValue(new Response('{}', { status: 200 }))
     await POST(req())
     expect(accessMock).toHaveBeenCalledWith('u1', null, 'standard')
-    expect(quotaMock).toHaveBeenCalledWith('u1', 'screening', 'paid')
+    expect(quotaMock).toHaveBeenCalledWith('u1', 'screening', 'paid', [{ role: 'user', content: 'hi' }])
   })
 
   it('402 when a free caller is over the screening quota', async () => {

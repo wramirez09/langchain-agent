@@ -95,7 +95,8 @@ describe("run_prior_auth_screening", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toBe("Free plan limit reached");
-    expect(quota).toHaveBeenCalledWith("screening");
+    // The messages go along so a follow-up can pass without spending one.
+    expect(quota).toHaveBeenCalledWith("screening", ARGS.messages);
     // A >=400 commit is what releases the in-flight slot.
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit.mock.calls[0][0].status).toBe(402);

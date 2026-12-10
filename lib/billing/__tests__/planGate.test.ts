@@ -4,9 +4,11 @@
 
 const entitlementMock = jest.fn();
 const quotaMock = jest.fn();
+const screeningQuotaMock = jest.fn();
 jest.mock("@/lib/billing/entitlement", () => ({
   getEntitlement: (...a: any[]) => entitlementMock(...a),
   checkQuota: (...a: any[]) => quotaMock(...a),
+  checkScreeningQuota: (...a: any[]) => screeningQuotaMock(...a),
   quotaExceededMessage: () => "over quota",
   upgradeUrl: () => "https://app.test/agents/org?upgrade=1",
 }));
@@ -16,6 +18,7 @@ import { effectiveTier, planGate, quotaGate } from "../planGate";
 beforeEach(() => {
   entitlementMock.mockReset();
   quotaMock.mockReset();
+  screeningQuotaMock.mockReset();
 });
 
 describe("effectiveTier", () => {
@@ -109,6 +112,14 @@ describe("quotaGate", () => {
     quotaMock.mockResolvedValue({ allowed: true });
     expect(await quotaGate("u1", "screening", "free")).toBeNull();
     expect(quotaMock).toHaveBeenCalledWith("u1", "screening", "free");
+  });
+
+  it("uses the follow-up-aware check for a screening with messages", async () => {
+    screeningQuotaMock.mockResolvedValue({ allowed: true });
+    const messages = [{ role: "user", content: "MRI knee" }];
+    expect(await quotaGate("u1", "screening", "free", messages)).toBeNull();
+    expect(screeningQuotaMock).toHaveBeenCalledWith("u1", messages, "free");
+    expect(quotaMock).not.toHaveBeenCalled();
   });
 
   it("returns the 402 for a free caller over quota", async () => {

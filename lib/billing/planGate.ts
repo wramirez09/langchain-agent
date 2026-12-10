@@ -1,6 +1,7 @@
 import { quotaExceededResponse } from "@/lib/api/publicApi";
 import {
   checkQuota,
+  checkScreeningQuota,
   getEntitlement,
   quotaExceededMessage,
   upgradeUrl,
@@ -52,9 +53,14 @@ export async function quotaGate(
   userId: string,
   kind: QuotaKind,
   plan: Plan,
+  /** For a screening: the request's messages, so a follow-up passes free. */
+  messages?: readonly unknown[],
 ): Promise<Response | null> {
   if (plan !== "free") return null;
-  const q = await checkQuota(userId, kind, plan);
+  const q =
+    kind === "screening" && messages
+      ? await checkScreeningQuota(userId, messages, plan)
+      : await checkQuota(userId, kind, plan);
   if (q.allowed) return null;
   return quotaExceededResponse(quotaExceededMessage(kind, q), q, upgradeUrl());
 }

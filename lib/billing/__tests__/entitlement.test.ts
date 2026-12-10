@@ -11,7 +11,7 @@ const calls: Array<{ table: string; method: string; args: unknown[] }> = [];
 
 function chain(table: string) {
   const c: any = {};
-  for (const m of ["select", "eq", "in", "gte", "order", "limit"]) {
+  for (const m of ["select", "eq", "in", "gte", "order", "limit", "or"]) {
     c[m] = (...args: unknown[]) => {
       calls.push({ table, method: m, args });
       return c;
@@ -29,7 +29,11 @@ jest.mock("@/lib/supabaseAdmin", () => ({
 import {
   PAID_STATUSES,
   checkQuota,
+  checkScreeningQuota,
+  classifyRun,
+  conversationKey,
   describeEntitlement,
+  followupLimit,
   freeLimit,
   getActiveSubscription,
   getEntitlement,
@@ -289,5 +293,163 @@ describe("messages", () => {
     expect(msg).toContain("10/10 screenings");
     expect(msg).toContain("https://app.test/agents/org?upgrade=1");
     expect(msg).toContain("2027-01-01");
+  });
+});
+
+describe("screening count excludes free follow-ups", () => {
+  it("filters out rows tagged followup, keeping untagged ones", async () => {
+    results.usage_logs = { count: 2 };
+    await checkQuota(
+      "u1",
+      "screening",
+      "free",
+      new Date("2026-12-10T12:00:00Z"),
+    );
+    expect(
+      calls.find((c) => c.table === "usage_logs" && c.method === "or")?.args[0],
+    ).toBe("metadata->>followup.is.null,metadata->>followup.neq.true");
+  });
+
+  it("does not apply the follow-up filter to lookups", async () => {
+    results.usage_logs = { count: 2 };
+    await checkQuota("u1", "lookup", "free", new Date("2026-12-10T12:00:00Z"));
+    expect(calls.some((c) => c.method === "or")).toBe(false);
+  });
+});
+
+describe("conversationKey", () => {
+  const first = { role: "user", content: "MRI knee, Medicare, IL" };
+
+  it("keys on the first user message, salted by user", () => {
+    const a = conversationKey("u1", [first]);
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    // Same conversation, later turns appended: same key.
+    expect(
+      conversationKey("u1", [
+        first,
+        { role: "assistant", content: "..." },
+        { role: "user", content: "what about Aetna?" },
+      ]),
+    ).toBe(a);
+    // Another user with the same text: a different key.
+    expect(conversationKey("u2", [first])).not.toBe(a);
+  });
+
+  it("reads the useChat parts shape", () => {
+    expect(
+      conversationKey("u1", [
+        {
+          role: "user",
+          parts: [{ type: "text", text: "MRI knee, Medicare, IL" }],
+        },
+      ]),
+    ).toBe(conversationKey("u1", [first]));
+  });
+
+  it("is null with no user text", () => {
+    expect(conversationKey("u1", [])).toBeNull();
+    expect(conversationKey("u1", [{ role: "user", content: "  " }])).toBeNull();
+  });
+
+  it("never contains the message text", () => {
+    expect(conversationKey("u1", [first])).not.toContain("MRI");
+  });
+});
+
+describe("classifyRun", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  const opener = [{ role: "user", content: "MRI knee" }];
+  const followUp = [
+    ...opener,
+    { role: "assistant", content: "Prior auth required." },
+    { role: "user", content: "And for CPT 73721?" },
+  ];
+
+  it("a first message is never a follow-up, and needs no query", async () => {
+    expect(await classifyRun("u1", opener, NOW)).toEqual({
+      conversation: conversationKey("u1", opener),
+      followup: false,
+    });
+    expect(calls.some((c) => c.table === "usage_logs")).toBe(false);
+  });
+
+  it("a later turn of a conversation the server already ran is a follow-up", async () => {
+    results.usage_logs = { count: 1 };
+    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(true);
+    expect(calls).toContainEqual({
+      table: "usage_logs",
+      method: "eq",
+      args: ["metadata->>conversation", conversationKey("u1", followUp)],
+    });
+  });
+
+  it("a made-up history with no server-side run is a new screening", async () => {
+    results.usage_logs = { count: 0 };
+    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
+  });
+
+  it("past the per-conversation cap, a turn counts as a screening again", async () => {
+    process.env.FREE_FOLLOWUPS_PER_SCREENING = "3";
+    results.usage_logs = { count: 3 }; // opener + 2 follow-ups so far
+    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(true);
+    results.usage_logs = { count: 4 }; // opener + 3 follow-ups: cap reached
+    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
+    delete process.env.FREE_FOLLOWUPS_PER_SCREENING;
+  });
+
+  it("a failed count reads as not a follow-up", async () => {
+    results.usage_logs = { count: null, error: { message: "boom" } };
+    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
+  });
+
+  it("followupLimit defaults to 20 and honours the env var", () => {
+    expect(followupLimit()).toBe(20);
+    process.env.FREE_FOLLOWUPS_PER_SCREENING = "5";
+    expect(followupLimit()).toBe(5);
+    process.env.FREE_FOLLOWUPS_PER_SCREENING = "nope";
+    expect(followupLimit()).toBe(20);
+    delete process.env.FREE_FOLLOWUPS_PER_SCREENING;
+  });
+});
+
+describe("checkScreeningQuota", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  const followUp = [
+    { role: "user", content: "MRI knee" },
+    { role: "assistant", content: "Prior auth required." },
+    { role: "user", content: "And for CPT 73721?" },
+  ];
+
+  it("lets a free follow-up through even at the cap", async () => {
+    // Both counts read the same stub: 1 prior run in this conversation is a
+    // follow-up, so the monthly count is never consulted.
+    results.usage_logs = { count: 1 };
+    process.env.FREE_SCREENINGS_PER_MONTH = "1";
+    const q = await checkScreeningQuota("u1", followUp, "free", NOW);
+    expect(q.allowed).toBe(true);
+    expect(q.plan).toBe("free");
+    expect(calls.some((c) => c.method === "or")).toBe(false);
+  });
+
+  it("falls back to the monthly count for a new screening", async () => {
+    results.usage_logs = { count: 10 };
+    const q = await checkScreeningQuota(
+      "u1",
+      [{ role: "user", content: "CT head" }],
+      "free",
+      NOW,
+    );
+    expect(q).toMatchObject({ allowed: false, used: 10, limit: 10 });
+  });
+
+  it("never classifies for paid users", async () => {
+    const q = await checkScreeningQuota("u1", followUp, "paid", NOW);
+    expect(q.allowed).toBe(true);
+    expect(calls.some((c) => c.table === "usage_logs")).toBe(false);
+  });
+
+  it("resolves the plan when not given", async () => {
+    results.subscriptions = { data: SUB };
+    expect((await checkScreeningQuota("u1", followUp)).plan).toBe("paid");
   });
 });

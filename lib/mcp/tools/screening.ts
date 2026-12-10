@@ -203,7 +203,7 @@ export function registerScreeningTool(
        * last free screening gets that run's result, not a refusal. A denial
        * commits a 402 to release the in-flight slot. The run itself is metered
        * as `orchestrator` inside runAgent. */
-      const denied = await ctx.quota("screening");
+      const denied = await ctx.quota("screening", args.messages);
       if (denied) {
         await commit(new Response(null, { status: 402 }));
         return toolError(denied);

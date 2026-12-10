@@ -1,3 +1,5 @@
+import { createHash } from "crypto";
+
 import { resolveBaseUrl } from "@/lib/api/baseUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -130,7 +132,9 @@ export type QuotaKind = "screening" | "lookup";
 
 /**
  * Which `usage_logs.usage_type`s each quota counts. A screening is one
- * `orchestrator` run, whatever surface started it (web, /v1/agents, MCP).
+ * `orchestrator` run that STARTS a conversation, whatever surface started it
+ * (web, /v1/agents, MCP); follow-up turns in that conversation are tagged
+ * `metadata.followup` and not counted (see "Follow-ups" below).
  * `note_extract` is deliberately not counted: it is always followed by the
  * screening it feeds, and has its own daily cap.
  */
@@ -180,14 +184,135 @@ export async function countUsageThisMonth(
   now: Date = new Date(),
 ): Promise<number | null> {
   const { start } = monthWindow(now);
-  const { count, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("usage_logs")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .in("usage_type", [...QUOTA_USAGE_TYPES[kind]])
     .gte("created_at", start.toISOString());
+  if (kind === "screening") {
+    // Free follow-ups don't spend a screening. Untagged rows (older ones, and
+    // runs with no user text) count, so this can only over-count, never under.
+    query = query.or(
+      "metadata->>followup.is.null,metadata->>followup.neq.true",
+    );
+  }
+  const { count, error } = await query;
   if (error) return null;
   return count ?? 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Follow-ups                                                          */
+/* ------------------------------------------------------------------ */
+/*
+ * A free screening is the FIRST message of a conversation; follow-up
+ * questions about it are free. The web client keeps no thread id (every
+ * request is a fresh server-side thread) but always sends the full history, so
+ * a conversation is identified by its first user message: every `orchestrator`
+ * run is tagged with `metadata.conversation`, a hash of that message salted
+ * with the user id, and `metadata.followup`.
+ *
+ * A run is a follow-up only if BOTH hold:
+ *  - its history already contains an assistant turn, and
+ *  - the server already logged a run for that conversation this month.
+ * A client can't fake the second, so a made-up history is a new screening.
+ *
+ * Follow-ups per conversation are capped (`FREE_FOLLOWUPS_PER_SCREENING`):
+ * otherwise a free user could run any number of new screenings inside one
+ * old conversation. Past the cap, each run counts as a screening again.
+ * A follow-up to last month's conversation also counts as a new screening.
+ *
+ * Paid billing is unaffected: every run is still metered. Only the free-plan
+ * count reads these tags.
+ */
+
+const DEFAULT_FOLLOWUPS_PER_SCREENING = 20;
+
+export function followupLimit(): number {
+  const raw = process.env.FREE_FOLLOWUPS_PER_SCREENING;
+  const n = raw === undefined || raw === "" ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0
+    ? Math.floor(n)
+    : DEFAULT_FOLLOWUPS_PER_SCREENING;
+}
+
+type ChatMessageLike = { role?: unknown; content?: unknown; parts?: unknown };
+
+function messageText(m: ChatMessageLike): string {
+  if (typeof m.content === "string") return m.content;
+  const parts = Array.isArray(m.parts)
+    ? m.parts
+    : Array.isArray(m.content)
+      ? m.content
+      : [];
+  return parts
+    .map((p) =>
+      p && typeof p === "object" && (p as { type?: unknown }).type === "text"
+        ? String((p as { text?: unknown }).text ?? "")
+        : "",
+    )
+    .join("");
+}
+
+/**
+ * Stable id for a conversation: a hash of its first user message, salted with
+ * the user id. Only the digest is stored, never the text. Null when there is
+ * no user text to key on.
+ */
+export function conversationKey(
+  userId: string,
+  messages: readonly unknown[],
+): string | null {
+  const first = (messages as ChatMessageLike[]).find(
+    (m) => m && m.role === "user",
+  );
+  const text = first ? messageText(first).trim() : "";
+  if (!text) return null;
+  return createHash("sha256")
+    .update(`${userId}\u0000${text}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+async function countConversationRuns(
+  userId: string,
+  conversation: string,
+  now: Date,
+): Promise<number | null> {
+  const { count, error } = await supabaseAdmin
+    .from("usage_logs")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("usage_type", "orchestrator")
+    .eq("metadata->>conversation", conversation)
+    .gte("created_at", monthWindow(now).start.toISOString());
+  if (error) return null;
+  return count ?? 0;
+}
+
+export type RunClass = { conversation: string | null; followup: boolean };
+
+/**
+ * Is this agent run a free follow-up? Used both by the quota gates (before the
+ * run) and by `runAgent` when it meters (after), so the two agree. A failed
+ * count reads as "not a follow-up", which can only over-count.
+ */
+export async function classifyRun(
+  userId: string,
+  messages: readonly unknown[],
+  now: Date = new Date(),
+): Promise<RunClass> {
+  const conversation = conversationKey(userId, messages);
+  const hasReply = (messages as ChatMessageLike[]).some(
+    (m) => m && m.role === "assistant",
+  );
+  if (!conversation || !hasReply) return { conversation, followup: false };
+  const prior = await countConversationRuns(userId, conversation, now);
+  return {
+    conversation,
+    followup: prior !== null && prior >= 1 && prior <= followupLimit(),
+  };
 }
 
 /**
@@ -228,6 +353,32 @@ export async function checkQuota(
     return { allowed: true, plan: resolved, used: null, limit, resetsAt };
   }
   return { allowed: used < limit, plan: resolved, used, limit, resetsAt };
+}
+
+/**
+ * `checkQuota("screening")` for one agent request: a free follow-up to a
+ * screening already run this month passes without spending one.
+ */
+export async function checkScreeningQuota(
+  userId: string,
+  messages: readonly unknown[],
+  plan?: Plan,
+  now: Date = new Date(),
+): Promise<QuotaResult> {
+  const resolved = plan ?? (await getEntitlement(userId)).plan;
+  if (
+    resolved === "free" &&
+    (await classifyRun(userId, messages, now)).followup
+  ) {
+    return {
+      allowed: true,
+      plan: resolved,
+      used: null,
+      limit: freeLimit("screening"),
+      resetsAt: monthWindow(now).resetsAt.toISOString(),
+    };
+  }
+  return checkQuota(userId, "screening", resolved, now);
 }
 
 export type EntitlementSummary = {

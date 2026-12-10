@@ -90,7 +90,12 @@ export async function POST(req: NextRequest) {
   /* ---------- QUOTA ----------
    * Committing a >=400 releases the idempotency slot, so the caller can retry
    * with the same key after upgrading. */
-  const overQuota = await quotaGate(auth.createdBy, "screening", gate.plan);
+  const overQuota = await quotaGate(
+    auth.createdBy,
+    "screening",
+    gate.plan,
+    parsed.data.messages,
+  );
   if (overQuota) return commit(overQuota);
 
   waitUntil(touchApiKey(auth.apiKeyId));

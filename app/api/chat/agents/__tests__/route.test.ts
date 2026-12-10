@@ -18,13 +18,17 @@ jest.mock('@/lib/usage', () => ({
 
 // Paid by default; the free-plan cases override it.
 const quotaMock = jest.fn()
+const classifyMock = jest.fn()
 jest.mock('@/lib/billing/entitlement', () => ({
-  checkQuota: (...a: any[]) => quotaMock(...a),
+  checkScreeningQuota: (...a: any[]) => quotaMock(...a),
+  classifyRun: (...a: any[]) => classifyMock(...a),
   upgradeUrl: () => 'https://app.test/agents/org?upgrade=1',
 }))
 beforeEach(() => {
   quotaMock.mockReset()
   quotaMock.mockResolvedValue({ allowed: true, plan: 'paid', used: null, limit: null, resetsAt: null })
+  classifyMock.mockReset()
+  classifyMock.mockResolvedValue({ conversation: null, followup: false })
 })
 
 jest.mock('@/lib/error-tracking', () => {
@@ -613,7 +617,10 @@ describe('POST /api/chat/agents — web (streaming)', () => {
       resetsAt: '2027-01-01T00:00:00.000Z',
       upgradeUrl: 'https://app.test/agents/org?upgrade=1',
     })
-    expect(quotaMock).toHaveBeenCalledWith(expect.any(String), 'screening')
+    // The request's messages go to the gate so a follow-up can pass free.
+    expect(quotaMock).toHaveBeenCalledWith(expect.any(String), [
+      expect.objectContaining({ role: 'user', content: 'hi' }),
+    ])
     expect(insertMock).not.toHaveBeenCalled()
     expect(streamEventsMock).not.toHaveBeenCalled()
   })

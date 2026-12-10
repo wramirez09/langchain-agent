@@ -234,6 +234,24 @@ describe('reportUsage', () => {
       expect(create).toHaveBeenCalled()
       expect(mockedLog.mock.calls[0][0]).toMatchObject({ metadata: { environment: 'live' } })
     })
+
+    // The free plan's screening count reads these tags; they ride alongside
+    // the environment tag and never touch metering.
+    it('merges extra metadata tags onto the usage row', async () => {
+      mockedSub.mockResolvedValue(null)
+      mockedLog.mockResolvedValue(undefined)
+
+      await reportUsage({
+        userId: 'u',
+        usageType: 'orchestrator',
+        metadata: { conversation: 'abc', followup: true },
+      })
+
+      expect(mockedLog.mock.calls[0][0]).toMatchObject({
+        stripe_reported: false,
+        metadata: { environment: 'live', conversation: 'abc', followup: true },
+      })
+    })
   })
 
   // Billing must follow the same subject as entitlement. userHasApiAccess gates

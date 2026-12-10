@@ -14,6 +14,7 @@ export async function reportUsage({
     quantity = 1,
     usageType,
     environment = "live",
+    metadata,
 }: {
     userId: string;
     // Attribution only — recorded on the usage_logs row so /usage can roll up
@@ -30,6 +31,9 @@ export async function reportUsage({
     // and database spend, so it still meters. Defaults to "live" for
     // first-party web/mobile traffic.
     environment?: "live" | "test";
+    // Extra tags for the usage_logs row (e.g. the conversation/follow-up tags
+    // the free-plan screening count reads). Never affects Stripe metering.
+    metadata?: Record<string, unknown>;
     }): Promise<Stripe.Billing.MeterEvent | null | undefined> {
     const stripe = getStripe();
 
@@ -134,7 +138,7 @@ export async function reportUsage({
                     // Tagged on every row so rollups can separate test traffic
                     // from live traffic. Both are metered — this is reporting
                     // attribution, not a billing switch.
-                    metadata: { environment },
+                    metadata: { environment, ...metadata },
                 });
             },
             RETRY_CONFIGS.DATABASE,

@@ -223,6 +223,14 @@ user on" and "which subscription do we bill" — `getActiveSubscription()` feeds
   by counting the user's own `usage_logs` (`screening` = `orchestrator`;
   `lookup` = `chat` + `mcp_*`). `reportUsage` logs every call whether or not
   Stripe is billed, which is what makes the count possible.
+- A free **screening is the first message of a conversation**; follow-ups are
+  free. The web client sends no thread id, so `classifyRun` keys a
+  conversation on a salted hash of its first user message, tagged on each
+  `orchestrator` row as `metadata.conversation` / `metadata.followup`. A turn
+  is a follow-up only if its history has an assistant reply AND the server
+  already logged a run for that key this month (a forged history can't fake
+  that), capped at `FREE_FOLLOWUPS_PER_SCREENING` per conversation. Paid
+  billing is untouched: every run is still metered.
 
 Enforcement: `planGate()` is the PLAN stage of `/v1/*` (402 `quota_exceeded`,
 and the `free` rate-limit tier); the MCP route resolves the plan only and each

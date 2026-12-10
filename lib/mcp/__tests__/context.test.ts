@@ -57,9 +57,11 @@ describe("buildCallContext", () => {
 
 describe("ctx.quota", () => {
   const checkQuotaMock = jest.fn();
+  const screeningQuotaMock = jest.fn();
   beforeAll(() => {
     jest.doMock("@/lib/billing/entitlement", () => ({
       checkQuota: (...a: any[]) => checkQuotaMock(...a),
+      checkScreeningQuota: (...a: any[]) => screeningQuotaMock(...a),
       quotaExceededMessage: () => "Free plan limit reached",
     }));
   });
@@ -82,6 +84,14 @@ describe("ctx.quota", () => {
     expect(await buildCallContext({ ...auth, plan: "free" }).quota("screening")).toBe(
       "Free plan limit reached",
     );
+  });
+
+  it("routes a screening with messages through the follow-up-aware check", async () => {
+    screeningQuotaMock.mockResolvedValue({ allowed: true });
+    const messages = [{ role: "user", content: "MRI knee" }];
+    expect(await buildCallContext({ ...auth, plan: "free" }).quota("screening", messages)).toBeNull();
+    expect(screeningQuotaMock).toHaveBeenCalledWith("u1", messages, "free");
+    expect(checkQuotaMock).not.toHaveBeenCalled();
   });
 
   it("resolves the plan itself when the route did not", async () => {
