@@ -258,7 +258,22 @@ export async function POST(req: Request) {
                 const subs = await stripe.subscriptions.retrieve(created.id, {
                     expand: ["items.data.price.product"],
                 });
-                await provisionSubscription(stripeCustomerId, subs, null);
+                // A Checkout subscription emits this event too, and Stripe
+                // does not order it against checkout.session.completed. If
+                // this branch creates the user, it must carry the same tag,
+                // or setup-password refuses the buyer. No session means the
+                // subscription came from outside Checkout: no tag.
+                const { data: checkoutSessions } =
+                    await stripe.checkout.sessions.list({
+                        subscription: created.id,
+                        limit: 1,
+                    });
+                await provisionSubscription(
+                    stripeCustomerId,
+                    subs,
+                    null,
+                    checkoutSessions[0]?.id ?? null,
+                );
             }
         }
 

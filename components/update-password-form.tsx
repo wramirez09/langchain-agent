@@ -86,10 +86,13 @@ function UpdatePasswordFormCore() {
       });
 
       const data = await res.json();
-      // The email already had an account before this checkout. The server
-      // will not set its password from a checkout link; the owner signs in
-      // or resets it, which proves they control the inbox.
-      if (res.status === 409 && data.code === "account_exists") {
+      // The account predates this checkout, is already in use, or the link is
+      // stale. The server will not set its password from a checkout link; the
+      // owner signs in or resets it, which proves they control the inbox.
+      if (
+        data.code === "account_exists" ||
+        data.code === "setup_link_expired"
+      ) {
         setAccountExists(true);
         setError(data.error);
         return;

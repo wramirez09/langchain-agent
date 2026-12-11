@@ -4,8 +4,8 @@ import { createClient } from "@/app/utils/server";
 import { getStripe } from "@/lib/stripe";
 import {
   CHECKOUT_SESSION_METADATA_KEY,
+  checkoutSetupEligibility,
   findAuthUserByEmail,
-  wasCreatedByCheckout,
 } from "@/lib/billing/checkoutAccount";
 
 export async function POST(req: Request) {
@@ -76,10 +76,23 @@ export async function POST(req: Request) {
 
     // A paid session with a matching email is not proof of owning that
     // address: Stripe never verifies it. Only set a password on an account
-    // this checkout created. Anyone else — an existing user re-subscribing,
-    // or someone who paid with another person's email — must sign in or use
-    // password reset, which proves control of the inbox.
-    if (!wasCreatedByCheckout(user, session_id)) {
+    // this checkout created, that nobody has signed in to yet, while the link
+    // is fresh. Anyone else — an existing user re-subscribing, someone who paid
+    // with another person's email, or a stale link from browser history — must
+    // sign in or use password reset, which proves control of the inbox.
+    const eligibility = checkoutSetupEligibility(user, session_id);
+    if (eligibility === "expired") {
+      return NextResponse.json(
+        {
+          error:
+            "This setup link has expired. Sign in, or reset your password to finish setting up your account.",
+          code: "setup_link_expired",
+          redirect: "/auth/login",
+        },
+        { status: 410 },
+      );
+    }
+    if (eligibility !== "ok") {
       return NextResponse.json(
         {
           error:
