@@ -269,6 +269,77 @@ describe('stripe webhook POST', () => {
     )
   })
 
+  describe('finding an existing auth user with no profile row', () => {
+    function setupDashboardSub() {
+      constructEvent.mockReturnValue({
+        type: 'customer.subscription.created',
+        data: { object: { id: 'sub_far', customer: 'cus_far' } },
+      })
+      subsRetrieve.mockResolvedValue({
+        id: 'sub_far',
+        status: 'active',
+        items: {
+          data: [{ id: 'si_lic', price: { recurring: { usage_type: 'licensed' } } }],
+        },
+      })
+      customersRetrieve.mockResolvedValue({ email: 'Far@B.com', metadata: {} })
+      const subsUpsert = jest.fn().mockResolvedValue({ error: null })
+      fromMock.mockImplementation((tbl: string) => {
+        if (tbl === 'profiles') {
+          return {
+            select: jest.fn(() => ({
+              eq: jest.fn(() => ({ maybeSingle: jest.fn().mockResolvedValue({ data: null }) })),
+              ilike: jest.fn(() => ({
+                limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+              })),
+            })),
+            upsert: jest.fn().mockResolvedValue({ error: null }),
+          }
+        }
+        if (tbl === 'subscriptions') return { upsert: subsUpsert }
+        throw new Error('unknown table ' + tbl)
+      })
+      return { subsUpsert }
+    }
+
+    // The scan used to stop after 10 pages of 200. A user past that point
+    // fell through to createUser(), which fails "already registered" on
+    // every retry, so the subscription was never provisioned.
+    it('finds a user beyond the first 2000', async () => {
+      const { subsUpsert } = setupDashboardSub()
+      // 2400 other users, then the one we want, served honouring perPage.
+      const all = [
+        ...Array.from({ length: 2400 }, (_, i) => ({ id: `u${i}`, email: `user${i}@b.com` })),
+        { id: 'far-user', email: 'far@b.com' },
+      ]
+      adminListUsers.mockImplementation(
+        async ({ page, perPage }: { page: number; perPage: number }) => ({
+          data: { users: all.slice((page - 1) * perPage, page * perPage) },
+          error: null,
+        }),
+      )
+
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(adminListUsers).toHaveBeenCalledTimes(3)
+      expect(adminListUsers).toHaveBeenLastCalledWith({ page: 3, perPage: 1000 })
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(subsUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'far-user', stripe_subscription_id: 'sub_far' }),
+        { onConflict: 'stripe_subscription_id' },
+      )
+    })
+
+    it('returns 500 instead of creating a user when listUsers fails', async () => {
+      setupDashboardSub()
+      adminListUsers.mockResolvedValue({ data: null, error: new Error('auth down') })
+
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(500)
+      expect(adminCreateUser).not.toHaveBeenCalled()
+    })
+  })
+
   describe('customer.subscription.created creating the user', () => {
     function setupNewUser() {
       constructEvent.mockReturnValue({
