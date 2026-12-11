@@ -42,6 +42,21 @@ function paidSession(email: string) {
   return { payment_status: 'paid', status: 'complete', customer_details: { email } }
 }
 
+// An auth user the webhook created for checkout session `sessionId`.
+function checkoutUser(id: string, email: string, sessionId: string) {
+  return { id, email, app_metadata: { stripe_checkout_session_id: sessionId } }
+}
+
+function onePage(users: any[]) {
+  listUsers.mockResolvedValue({ data: { users }, error: null })
+}
+
+function succeedDownstream() {
+  updateUserById.mockResolvedValue({ error: null })
+  upsert.mockResolvedValue({ error: null })
+  signInWithPassword.mockResolvedValue({ error: null })
+}
+
 beforeEach(() => jest.clearAllMocks())
 
 describe('setup-password POST', () => {
@@ -80,40 +95,121 @@ describe('setup-password POST', () => {
 
   it('returns 404 when user is not in supabase yet', async () => {
     retrieve.mockResolvedValue(paidSession('a@b'))
-    listUsers.mockResolvedValue({ data: { users: [] }, error: null })
+    onePage([])
     const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_1' }))
     expect(r.status).toBe(404)
   })
 
-  it('updates password, marks profile active, signs in', async () => {
+  it('sets the password on the account this checkout created, consumes the tag, signs in', async () => {
     retrieve.mockResolvedValue(paidSession('a@b'))
-    listUsers.mockResolvedValue({
-      data: { users: [{ id: 'u1', email: 'a@b' }] },
-      error: null,
-    })
-    updateUserById.mockResolvedValue({ error: null })
-    upsert.mockResolvedValue({ error: null })
-    signInWithPassword.mockResolvedValue({ error: null })
+    onePage([checkoutUser('u1', 'a@b', 'cs_1')])
+    succeedDownstream()
 
     const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_1' }))
     expect(r.status).toBe(200)
-    expect(updateUserById).toHaveBeenCalledWith(
-      'u1',
-      expect.objectContaining({ password: 'pw', email_confirm: true }),
-    )
+    expect(updateUserById).toHaveBeenCalledWith('u1', {
+      password: 'pw',
+      email_confirm: true,
+      app_metadata: { stripe_checkout_session_id: null },
+    })
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'u1', email: 'a@b', is_active: true }),
     )
+    expect(signInWithPassword).toHaveBeenCalledWith({ email: 'a@b', password: 'pw' })
+  })
+
+  // The takeover: Stripe never verifies the email a buyer types, so a paid
+  // session whose email matches proves nothing about who owns the account.
+  describe('account that existed before the checkout', () => {
+    it('refuses with 409 and never touches the password', async () => {
+      retrieve.mockResolvedValue(paidSession('victim@x.com'))
+      onePage([{ id: 'victim', email: 'victim@x.com', app_metadata: { provider: 'email' } }])
+
+      const r = await POST(
+        makeReq({ email: 'victim@x.com', password: 'attacker-pw', session_id: 'cs_attacker' }),
+      )
+      expect(r.status).toBe(409)
+      const body = await r.json()
+      expect(body.code).toBe('account_exists')
+      expect(body.redirect).toBe('/auth/login')
+      expect(updateUserById).not.toHaveBeenCalled()
+      expect(upsert).not.toHaveBeenCalled()
+      expect(signInWithPassword).not.toHaveBeenCalled()
+    })
+
+    it('refuses an account with no app_metadata at all', async () => {
+      retrieve.mockResolvedValue(paidSession('victim@x.com'))
+      onePage([{ id: 'victim', email: 'victim@x.com' }])
+
+      const r = await POST(
+        makeReq({ email: 'victim@x.com', password: 'pw', session_id: 'cs_attacker' }),
+      )
+      expect(r.status).toBe(409)
+      expect(updateUserById).not.toHaveBeenCalled()
+    })
+
+    it('refuses when the account was created by a different checkout', async () => {
+      retrieve.mockResolvedValue(paidSession('a@b'))
+      onePage([checkoutUser('u1', 'a@b', 'cs_original')])
+
+      const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_other' }))
+      expect(r.status).toBe(409)
+      expect(updateUserById).not.toHaveBeenCalled()
+    })
+
+    it('refuses a replay once the tag has been consumed', async () => {
+      retrieve.mockResolvedValue(paidSession('a@b'))
+      onePage([{ id: 'u1', email: 'a@b', app_metadata: { stripe_checkout_session_id: null } }])
+
+      const r = await POST(makeReq({ email: 'a@b', password: 'pw2', session_id: 'cs_1' }))
+      expect(r.status).toBe(409)
+      expect(updateUserById).not.toHaveBeenCalled()
+    })
+  })
+
+  it('finds the user past the first page of listUsers', async () => {
+    retrieve.mockResolvedValue(paidSession('late@x.com'))
+    const filler = Array.from({ length: 1000 }, (_, i) => ({
+      id: `f${i}`,
+      email: `filler${i}@x.com`,
+    }))
+    listUsers
+      .mockResolvedValueOnce({ data: { users: filler }, error: null })
+      .mockResolvedValueOnce({
+        data: { users: [checkoutUser('late', 'late@x.com', 'cs_1')] },
+        error: null,
+      })
+    succeedDownstream()
+
+    const r = await POST(makeReq({ email: 'late@x.com', password: 'pw', session_id: 'cs_1' }))
+    expect(r.status).toBe(200)
+    expect(listUsers).toHaveBeenNthCalledWith(1, { page: 1, perPage: 1000 })
+    expect(listUsers).toHaveBeenNthCalledWith(2, { page: 2, perPage: 1000 })
+    expect(updateUserById).toHaveBeenCalledWith('late', expect.objectContaining({ password: 'pw' }))
+  })
+
+  it('matches the auth user email case-insensitively', async () => {
+    retrieve.mockResolvedValue(paidSession('a@b.com'))
+    onePage([checkoutUser('u1', 'A@B.com', 'cs_1')])
+    succeedDownstream()
+
+    const r = await POST(makeReq({ email: 'a@b.com', password: 'pw', session_id: 'cs_1' }))
+    expect(r.status).toBe(200)
+    expect(updateUserById).toHaveBeenCalledWith('u1', expect.anything())
+  })
+
+  it('returns 500 when listUsers fails', async () => {
+    retrieve.mockResolvedValue(paidSession('a@b'))
+    listUsers.mockResolvedValue({ data: { users: [] }, error: { message: 'db down' } })
+    const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_1' }))
+    expect(r.status).toBe(500)
+    expect(updateUserById).not.toHaveBeenCalled()
   })
 
   it('returns 500 when sign-in fails', async () => {
     retrieve.mockResolvedValue(paidSession('a@b'))
-    listUsers.mockResolvedValue({
-      data: { users: [{ id: 'u1', email: 'a@b' }] },
-      error: null,
-    })
-    updateUserById.mockResolvedValue({ error: null })
-    upsert.mockResolvedValue({ error: null })
+    onePage([checkoutUser('u1', 'a@b', 'cs_1')])
+    succeedDownstream()
     signInWithPassword.mockResolvedValue({ error: { message: 'no' } })
     const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_1' }))
     expect(r.status).toBe(500)

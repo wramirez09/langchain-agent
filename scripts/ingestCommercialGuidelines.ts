@@ -150,14 +150,21 @@ export function embeddingText(d: ParsedDoc): string {
   return `${head}\n\n${d.body.slice(0, 8000)}`.trim();
 }
 
-/** Content hash of every corpus file, keyed by its path relative to DATA_DIR. */
+/**
+ * Content hash of every corpus file, keyed by its path relative to DATA_DIR.
+ *
+ * Line endings are normalised to LF first, so the hash is of the committed
+ * content: a Windows checkout with core.autocrlf=true has CRLF on disk, and
+ * hashing raw bytes there made every file look changed. Must stay in step
+ * with app/api/data/__tests__/corpusManifest.test.ts.
+ */
 export function hashCorpus(files: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const file of files.slice().sort()) {
     const rel = path.relative(DATA_DIR, file).replace(/\\/g, "/");
     out[rel] = crypto
       .createHash("sha256")
-      .update(fs.readFileSync(file))
+      .update(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"))
       .digest("hex");
   }
   return out;

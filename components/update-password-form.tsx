@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { createClient } from "@/utils/client";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ function UpdatePasswordFormCore() {
   const [email, setEmail] = useState((params.get("email") ?? "").toLowerCase());
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [accountExists, setAccountExists] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // A live Supabase session means we arrived via the recovery callback; without
@@ -54,6 +56,7 @@ function UpdatePasswordFormCore() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAccountExists(false);
 
     try {
       setLoading(true);
@@ -96,6 +99,14 @@ function UpdatePasswordFormCore() {
       });
 
       const data = await res.json();
+      // The email already had an account before this checkout. The server
+      // will not set its password from a checkout link; the owner signs in
+      // or resets it, which proves they control the inbox.
+      if (res.status === 409 && data.code === "account_exists") {
+        setAccountExists(true);
+        setError(data.error);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Failed to set up password.");
 
       // API already signed user in; just follow redirect
@@ -128,6 +139,17 @@ function UpdatePasswordFormCore() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
               <p className="text-sm text-center text-destructive">{error}</p>
+            )}
+            {accountExists && (
+              <p className="text-sm text-center">
+                <Link href="/auth/login" className="underline">
+                  Sign in
+                </Link>
+                {" or "}
+                <Link href="/auth/forgot-password" className="underline">
+                  reset your password
+                </Link>
+              </p>
             )}
 
             {mode === "setup" && (
