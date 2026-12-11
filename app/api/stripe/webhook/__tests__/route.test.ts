@@ -5,12 +5,14 @@
 const constructEvent = jest.fn()
 const subsRetrieve = jest.fn()
 const customersRetrieve = jest.fn()
+const checkoutSessionsList = jest.fn()
 
 jest.mock('@/lib/stripe', () => ({
   getStripe: () => ({
     webhooks: { constructEvent: (...a: any[]) => constructEvent(...a) },
     subscriptions: { retrieve: (...a: any[]) => subsRetrieve(...a) },
     customers: { retrieve: (...a: any[]) => customersRetrieve(...a) },
+    checkout: { sessions: { list: (...a: any[]) => checkoutSessionsList(...a) } },
   }),
 }))
 
@@ -43,6 +45,8 @@ beforeEach(() => {
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec'
   // Default: no pre-existing auth user, so the create path is exercised.
   adminListUsers.mockResolvedValue({ data: { users: [] }, error: null })
+  // Default: the subscription did not come from Checkout.
+  checkoutSessionsList.mockResolvedValue({ data: [] })
 })
 
 describe('stripe webhook POST', () => {
@@ -197,6 +201,64 @@ describe('stripe webhook POST', () => {
       }),
       { onConflict: 'stripe_subscription_id' },
     )
+  })
+
+  describe('customer.subscription.created creating the user', () => {
+    function setupNewUser() {
+      constructEvent.mockReturnValue({
+        type: 'customer.subscription.created',
+        data: { object: { id: 'sub_1', customer: 'cus_1' } },
+      })
+      subsRetrieve.mockResolvedValue({
+        id: 'sub_1',
+        status: 'active',
+        items: {
+          data: [{ id: 'si_lic', price: { recurring: { usage_type: 'licensed' } } }],
+        },
+      })
+      customersRetrieve.mockResolvedValue({ email: 'new@b.com', metadata: {} })
+      const maybe = jest.fn().mockResolvedValue({ data: null })
+      const profilesSelect = jest.fn(() => ({
+        eq: jest.fn(() => ({ maybeSingle: maybe })),
+        ilike: jest.fn(() => ({ maybeSingle: maybe })),
+      }))
+      fromMock.mockImplementation((tbl: string) => {
+        if (tbl === 'profiles') {
+          return { select: profilesSelect, upsert: jest.fn().mockResolvedValue({ error: null }) }
+        }
+        if (tbl === 'subscriptions') return { upsert: jest.fn().mockResolvedValue({ error: null }) }
+        throw new Error('unknown table ' + tbl)
+      })
+      adminCreateUser.mockResolvedValue({ data: { user: { id: 'new-user' } }, error: null })
+    }
+
+    // Race: a Checkout subscription emits this event too, often before
+    // checkout.session.completed. Whichever creates the user must tag it,
+    // or setup-password refuses the genuine buyer.
+    it('tags the user with the checkout session when it arrives first', async () => {
+      setupNewUser()
+      checkoutSessionsList.mockResolvedValue({ data: [{ id: 'cs_race' }] })
+
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(checkoutSessionsList).toHaveBeenCalledWith({ subscription: 'sub_1', limit: 1 })
+      expect(adminCreateUser).toHaveBeenCalledWith({
+        email: 'new@b.com',
+        email_confirm: true,
+        app_metadata: { stripe_checkout_session_id: 'cs_race' },
+      })
+    })
+
+    it('creates an untagged user for a subscription made outside Checkout', async () => {
+      setupNewUser()
+
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(adminCreateUser).toHaveBeenCalledWith({
+        email: 'new@b.com',
+        email_confirm: true,
+      })
+    })
   })
 
   it('skips work when checkout session lacks customer or subscription', async () => {

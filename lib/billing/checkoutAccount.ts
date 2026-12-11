@@ -11,6 +11,11 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
  * over. The webhook writes this key into `app_metadata` (which users cannot
  * edit) only when it creates the user itself, and setup-password clears it
  * once the password is set, so a leaked `session_id` link cannot be replayed.
+ *
+ * The tag alone is not enough, because it outlives a buyer who never finishes
+ * setup-password (gave up on the 404, or set a password via forgot-password).
+ * `checkoutSetupEligibility` also refuses once the account has been signed in
+ * to, or once it is older than `CHECKOUT_SETUP_MAX_AGE_MS`.
  */
 export const CHECKOUT_SESSION_METADATA_KEY = "stripe_checkout_session_id";
 
@@ -32,6 +37,43 @@ export function wasCreatedByCheckout(
     stored.length > 0 &&
     stored === checkoutSessionId
   );
+}
+
+/**
+ * How long after the webhook creates the account its checkout link may still
+ * set the password. Measured from the account's `created_at` (the webhook runs
+ * right after payment), not the session's `created`, which can precede payment
+ * by up to a day.
+ */
+export const CHECKOUT_SETUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export type CheckoutSetupEligibility =
+  | "ok"
+  | "not_checkout_account"
+  | "already_signed_in"
+  | "expired";
+
+/** Whether setup-password may set a password on `user` for this session. */
+export function checkoutSetupEligibility(
+  user: Pick<User, "app_metadata" | "created_at" | "last_sign_in_at">,
+  checkoutSessionId: string,
+  now: number = Date.now(),
+): CheckoutSetupEligibility {
+  if (!wasCreatedByCheckout(user, checkoutSessionId)) {
+    return "not_checkout_account";
+  }
+  // Someone has already signed in (password set via reset, or a magic link),
+  // so the account is in use: the checkout link must not override it.
+  if (user.last_sign_in_at) return "already_signed_in";
+
+  const createdAt = Date.parse(user.created_at);
+  if (
+    !Number.isFinite(createdAt) ||
+    now - createdAt > CHECKOUT_SETUP_MAX_AGE_MS
+  ) {
+    return "expired";
+  }
+  return "ok";
 }
 
 type AdminAuth = Pick<SupabaseClient["auth"]["admin"], "listUsers">;

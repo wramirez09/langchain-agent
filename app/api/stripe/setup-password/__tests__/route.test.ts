@@ -42,9 +42,17 @@ function paidSession(email: string) {
   return { payment_status: 'paid', status: 'complete', customer_details: { email } }
 }
 
-// An auth user the webhook created for checkout session `sessionId`.
-function checkoutUser(id: string, email: string, sessionId: string) {
-  return { id, email, app_metadata: { stripe_checkout_session_id: sessionId } }
+// An auth user the webhook just created for checkout session `sessionId`,
+// never signed in to.
+function checkoutUser(id: string, email: string, sessionId: string, extra: any = {}) {
+  return {
+    id,
+    email,
+    app_metadata: { stripe_checkout_session_id: sessionId },
+    created_at: new Date().toISOString(),
+    last_sign_in_at: null,
+    ...extra,
+  }
 }
 
 function onePage(users: any[]) {
@@ -154,6 +162,31 @@ describe('setup-password POST', () => {
 
       const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_other' }))
       expect(r.status).toBe(409)
+      expect(updateUserById).not.toHaveBeenCalled()
+    })
+
+    // The tag outlives a buyer who set a password through forgot-password
+    // instead; the leaked session_id link must not override it.
+    it('refuses once someone has signed in to the account', async () => {
+      retrieve.mockResolvedValue(paidSession('a@b'))
+      onePage([checkoutUser('u1', 'a@b', 'cs_1', { last_sign_in_at: new Date().toISOString() })])
+
+      const r = await POST(makeReq({ email: 'a@b', password: 'pw2', session_id: 'cs_1' }))
+      expect(r.status).toBe(409)
+      expect((await r.json()).code).toBe('account_exists')
+      expect(updateUserById).not.toHaveBeenCalled()
+    })
+
+    it('refuses with 410 once the setup link is stale', async () => {
+      retrieve.mockResolvedValue(paidSession('a@b'))
+      const createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString()
+      onePage([checkoutUser('u1', 'a@b', 'cs_1', { created_at: createdAt })])
+
+      const r = await POST(makeReq({ email: 'a@b', password: 'pw', session_id: 'cs_1' }))
+      expect(r.status).toBe(410)
+      const body = await r.json()
+      expect(body.code).toBe('setup_link_expired')
+      expect(body.redirect).toBe('/auth/login')
       expect(updateUserById).not.toHaveBeenCalled()
     })
 

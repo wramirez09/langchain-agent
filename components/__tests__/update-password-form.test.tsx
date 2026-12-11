@@ -106,6 +106,23 @@ describe('UpdatePasswordForm', () => {
       )
       expect(mockPush).not.toHaveBeenCalled()
     })
+
+    it('points an expired setup link at sign-in and password reset', async () => {
+      params({ email: 'a@b.com', session_id: 'cs_1' })
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 410,
+        json: async () => ({ error: 'This setup link has expired.', code: 'setup_link_expired' }),
+      }) as any
+      const user = userEvent.setup()
+      render(<UpdatePasswordForm />)
+      await screen.findByRole('button', { name: /Finish Setup/i })
+      await user.type(screen.getByPlaceholderText(/Create a secure password/), 'pw')
+      await user.click(screen.getByRole('button', { name: /Finish Setup/i }))
+      expect(await screen.findByText(/has expired/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /reset your password/ })).toBeInTheDocument()
+      expect(mockPush).not.toHaveBeenCalled()
+    })
   })
 
   describe('recovery mode (session present)', () => {
