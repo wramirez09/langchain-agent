@@ -17,7 +17,7 @@ jest.mock('stripe', () => ({
 const emailHasAccount = jest.fn()
 jest.mock('@/lib/supabaseAdmin', () => ({ supabaseAdmin: { tag: 'admin' } }))
 jest.mock('@/lib/billing/existingAccount', () => ({
-  emailHasAccount: (...a: any[]) => emailHasAccount(...a),
+  emailHasAccount: (...a: unknown[]) => emailHasAccount(...a),
 }))
 
 import { POST } from '../route'
