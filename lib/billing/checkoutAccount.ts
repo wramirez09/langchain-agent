@@ -19,6 +19,14 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
  */
 export const CHECKOUT_SESSION_METADATA_KEY = "stripe_checkout_session_id";
 
+/**
+ * Stripe customer metadata key set by `create-checkout-session`. It marks a
+ * customer as created by the public signup checkout, so the webhook can tell
+ * one from a customer made by hand in the Stripe Dashboard even when it
+ * cannot find the Checkout Session itself.
+ */
+export const SIGNUP_CHECKOUT_CUSTOMER_KEY = "signup_checkout";
+
 /** `app_metadata` for a user the checkout webhook is about to create. */
 export function checkoutAppMetadata(
   checkoutSessionId: string,

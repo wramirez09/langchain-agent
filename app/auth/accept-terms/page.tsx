@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { TermsAcceptanceForm } from '@/components/TermsAcceptanceForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LoaderCircle } from 'lucide-react';
@@ -12,6 +13,7 @@ function AcceptTermsContent() {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [accountExistsMessage, setAccountExistsMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const emailParam = searchParams.get('email');
@@ -47,6 +49,14 @@ function AcceptTermsContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, name }),
       });
+
+      if (response.status === 409) {
+        const data = await response.json().catch(() => ({}));
+        if (data.code === 'account_exists') {
+          setAccountExistsMessage(data.error);
+          return;
+        }
+      }
 
       if (!response.ok) {
         throw new Error('Failed to create checkout session');
@@ -84,6 +94,24 @@ function AcceptTermsContent() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {accountExistsMessage && (
+              <div
+                role="alert"
+                className="mb-6 rounded-md bg-destructive/5 p-4 text-sm text-destructive"
+              >
+                <p>{accountExistsMessage}</p>
+                <p className="mt-2">
+                  <Link href="/auth/login" className="underline underline-offset-4">
+                    Sign in
+                  </Link>{' '}
+                  or{' '}
+                  <Link href="/auth/forgot-password" className="underline underline-offset-4">
+                    reset your password
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
             <TermsAcceptanceForm
               email={email}
               name={name}

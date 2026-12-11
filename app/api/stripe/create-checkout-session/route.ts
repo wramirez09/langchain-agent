@@ -4,6 +4,9 @@ import { z } from "zod";
 import Stripe from "stripe";
 
 import { resolveBaseUrl } from "@/lib/api/baseUrl";
+import { SIGNUP_CHECKOUT_CUSTOMER_KEY } from "@/lib/billing/checkoutAccount";
+import { emailHasAccount } from "@/lib/billing/existingAccount";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 
 
@@ -31,6 +34,25 @@ export async function POST(req: Request) {
         const { email, name } = validation.data;
 
         /* ------------------------------------------------------------
+         * Refuse an email that already has an account
+         *
+         * A checkout never attaches to an existing account (the webhook
+         * creates a new one), so paying with an email that already has
+         * one would leave the buyer charged with nothing to sign in to.
+         * Stop them here, before payment, and send them to sign in.
+         * ------------------------------------------------------------ */
+        if (await emailHasAccount(supabaseAdmin, email)) {
+            return NextResponse.json(
+                {
+                    error: "An account with this email already exists. Sign in, or reset your password if you don't know it.",
+                    code: "account_exists",
+                    redirect: "/auth/login",
+                },
+                { status: 409 },
+            );
+        }
+
+        /* ------------------------------------------------------------
          * Detect mobile client (Expo / RN)
          * ------------------------------------------------------------ */
         const userAgent = req.headers.get("user-agent") ?? "";
@@ -54,6 +76,7 @@ export async function POST(req: Request) {
             email,
             name,
             metadata: {
+                [SIGNUP_CHECKOUT_CUSTOMER_KEY]: "true",
                 terms_accepted: "true",
                 terms_accepted_at: new Date().toISOString(),
             },

@@ -6,6 +6,8 @@ import { getStripe } from "@/lib/stripe";
 import {
     checkoutAppMetadata,
     findAuthUserByEmail,
+    SIGNUP_CHECKOUT_CUSTOMER_KEY,
+    wasCreatedByCheckout,
 } from "@/lib/billing/checkoutAccount";
 import { findProfileIdByEmail } from "@/lib/billing/profileByEmail";
 
@@ -82,15 +84,20 @@ export async function POST(req: Request) {
         /* ------------------------------------------------------------
          * Helper: resolve the app user behind a Stripe customer
          *
-         * Checkout guarantees a fresh customer, but a subscription created in
-         * the Stripe Dashboard usually belongs to someone who already signed
-         * up — often with an auth user but no `profiles` row yet. Blindly
-         * calling createUser() for those throws "already registered", so we
-         * walk from most to least specific and only create as a last resort.
+         * A subscription created in the Stripe Dashboard usually belongs to
+         * someone who already signed up — often with an auth user but no
+         * `profiles` row yet — so for those we fall back to the email.
+         *
+         * A signup checkout never does (`linkByEmail` false). Its email is
+         * whatever the buyer typed and Stripe does not verify it, so matching
+         * on it let anyone attach a subscription to someone else's account
+         * and overwrite its Stripe ids. A checkout resolves only through its
+         * own customer id; otherwise the caller creates a new user.
          * ------------------------------------------------------------ */
         const resolveUserId = async (
             stripeCustomerId: string,
             email: string | null,
+            linkByEmail: boolean,
         ): Promise<string | null> => {
             const { data: byCustomer } = await supabaseAdmin
                 .from("profiles")
@@ -99,7 +106,7 @@ export async function POST(req: Request) {
                 .maybeSingle();
             if (byCustomer?.id) return byCustomer.id;
 
-            if (!email) return null;
+            if (!email || !linkByEmail) return null;
 
             // Exact match only: `email` is whatever the buyer typed into
             // Checkout, and as a LIKE pattern its `_` or `%` would match
@@ -139,15 +146,58 @@ export async function POST(req: Request) {
             const isActive =
                 normalized.status === "active" || normalized.status === "trialing";
 
-            let email = emailHint;
-            if (!email) {
-                const customer = await stripe.customers.retrieve(stripeCustomerId);
-                if (!("deleted" in customer && customer.deleted)) {
-                    email = (customer as Stripe.Customer).email ?? null;
+            const retrieved = await stripe.customers.retrieve(stripeCustomerId);
+            const customer =
+                "deleted" in retrieved && retrieved.deleted
+                    ? null
+                    : (retrieved as Stripe.Customer);
+
+            const email = emailHint ?? customer?.email ?? null;
+
+            // Either signal is enough: the session id is missing when
+            // subscription.created could not find its Checkout Session.
+            const fromSignupCheckout =
+                checkoutSessionId !== null ||
+                customer?.metadata?.[SIGNUP_CHECKOUT_CUSTOMER_KEY] === "true";
+
+            let userId = await resolveUserId(
+                stripeCustomerId,
+                email,
+                !fromSignupCheckout,
+            );
+
+            if (!userId && email && fromSignupCheckout) {
+                const existing = await findAuthUserByEmail(
+                    supabaseAdmin.auth.admin,
+                    email,
+                );
+                if (existing) {
+                    if (
+                        checkoutSessionId &&
+                        wasCreatedByCheckout(existing, checkoutSessionId)
+                    ) {
+                        // This checkout's other event created it a moment
+                        // ago (Stripe sends both, in either order).
+                        userId = existing.id;
+                    } else {
+                        // create-checkout-session refuses an email that
+                        // already has an account, so this means one was
+                        // created while checkout was open. Leave it alone:
+                        // log ids only (no email) for a manual refund, and
+                        // return 200 so Stripe does not retry a createUser()
+                        // that can never succeed.
+                        console.error(
+                            "❌ Signup checkout for an email that already has an account; not provisioned",
+                            {
+                                stripeCustomerId,
+                                subscriptionId: subs.id,
+                                checkoutSessionId,
+                            },
+                        );
+                        return null;
+                    }
                 }
             }
-
-            let userId = await resolveUserId(stripeCustomerId, email);
 
             if (!userId) {
                 if (!email) return null;
@@ -166,12 +216,8 @@ export async function POST(req: Request) {
                 userId = data.user.id;
             }
 
-            const customer = await stripe.customers.retrieve(stripeCustomerId);
             const termsAccepted =
-                !("deleted" in customer && customer.deleted) &&
-                (customer as Stripe.Customer).metadata?.terms_accepted === "true"
-                    ? true
-                    : null;
+                customer?.metadata?.terms_accepted === "true" ? true : null;
 
             // Upsert, not insert: the auth user may predate this subscription
             // and already own a profiles row.
