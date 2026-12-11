@@ -85,6 +85,27 @@ describe('UpdatePasswordForm', () => {
       await user.click(screen.getByRole('button', { name: /Finish Setup/i }))
       expect(await screen.findByText('bad password')).toBeInTheDocument()
     })
+
+    it('points an existing account at sign-in and password reset', async () => {
+      params({ email: 'a@b.com', session_id: 'cs_1' })
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: 'An account with this email already exists.', code: 'account_exists' }),
+      }) as any
+      const user = userEvent.setup()
+      render(<UpdatePasswordForm />)
+      await screen.findByRole('button', { name: /Finish Setup/i })
+      await user.type(screen.getByPlaceholderText(/Create a secure password/), 'pw')
+      await user.click(screen.getByRole('button', { name: /Finish Setup/i }))
+      expect(await screen.findByText(/already exists/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/login')
+      expect(screen.getByRole('link', { name: /reset your password/ })).toHaveAttribute(
+        'href',
+        '/auth/forgot-password',
+      )
+      expect(mockPush).not.toHaveBeenCalled()
+    })
   })
 
   describe('recovery mode (session present)', () => {

@@ -60,6 +60,7 @@ describe('stripe webhook POST', () => {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: 'cs_1',
           customer: 'cus_1',
           subscription: 'sub_1',
           customer_details: { email: 'a@b.com' },
@@ -112,9 +113,13 @@ describe('stripe webhook POST', () => {
 
     const r = await POST(makeReq('{}'))
     expect(r.status).toBe(200)
-    expect(adminCreateUser).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'a@b.com', email_confirm: true }),
-    )
+    // Tagged with the creating session: setup-password only sets a password
+    // on an account carrying the tag for the session it is shown.
+    expect(adminCreateUser).toHaveBeenCalledWith({
+      email: 'a@b.com',
+      email_confirm: true,
+      app_metadata: { stripe_checkout_session_id: 'cs_1' },
+    })
     expect(profilesUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'new-user',

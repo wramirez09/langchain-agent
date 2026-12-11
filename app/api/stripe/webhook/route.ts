@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getStripe } from "@/lib/stripe";
+import { checkoutAppMetadata } from "@/lib/billing/checkoutAccount";
 
 
 
@@ -134,6 +135,7 @@ export async function POST(req: Request) {
             stripeCustomerId: string,
             subs: Stripe.Subscription,
             emailHint: string | null,
+            checkoutSessionId: string | null = null,
         ) => {
             const normalized = normalizeSubscription(subs);
             const isActive =
@@ -152,9 +154,15 @@ export async function POST(req: Request) {
             if (!userId) {
                 if (!email) return null;
 
+                // Tag the user with the session that created it. That tag is
+                // what lets /api/stripe/setup-password set a password; an
+                // account that predates the checkout never carries it.
                 const { data, error } = await supabaseAdmin.auth.admin.createUser({
                     email,
                     email_confirm: true,
+                    ...(checkoutSessionId
+                        ? { app_metadata: checkoutAppMetadata(checkoutSessionId) }
+                        : {}),
                 });
                 if (error) throw error;
                 userId = data.user.id;
@@ -228,6 +236,7 @@ export async function POST(req: Request) {
                 stripeCustomerId,
                 subs,
                 session.customer_details?.email ?? session.customer_email ?? null,
+                session.id,
             );
         }
 
