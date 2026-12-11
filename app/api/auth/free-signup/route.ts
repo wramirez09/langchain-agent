@@ -87,6 +87,18 @@ export async function POST(req: Request) {
         { status: 429 },
       );
     }
+    // Supabase refuses addresses it judges undeliverable (no mail server,
+    // reserved test domains). That says nothing about whether an account
+    // exists, so it is safe to report — and the user can fix it.
+    if (error.code === "email_address_invalid") {
+      return NextResponse.json(
+        {
+          error:
+            "That email address can't receive mail. Use an address you can open.",
+        },
+        { status: 400 },
+      );
+    }
     console.error("[free-signup] signInWithOtp failed:", error.message);
     return NextResponse.json(
       { error: "Could not send the sign-up email. Please try again." },

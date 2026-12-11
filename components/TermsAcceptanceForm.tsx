@@ -11,7 +11,8 @@ import { TERMS_OF_SERVICE, PRIVACY_POLICY, AI_SUBSCRIPTION_AGREEMENT } from '@/l
 interface TermsAcceptanceFormProps {
   email: string;
   name: string;
-  onAccepted: () => void;
+  /** Awaited, so the button stays busy until the next step has finished. */
+  onAccepted: () => void | Promise<void>;
   /** Free signups go on to an email link, not to payment. Default "paid". */
   plan?: 'free' | 'paid';
 }
@@ -47,8 +48,9 @@ export function TermsAcceptanceForm({ email, name, onAccepted, plan = 'paid' }: 
         throw new Error(error.error || 'Failed to accept terms');
       }
 
-      toast.success('Terms accepted successfully');
-      onAccepted();
+      // No success toast here: the next step (email link or checkout) reports
+      // its own outcome, and a premature "accepted" hides its failures.
+      await onAccepted();
     } catch (error) {
       console.error('Error accepting terms:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to accept terms');

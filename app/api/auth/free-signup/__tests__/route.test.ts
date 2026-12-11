@@ -78,6 +78,19 @@ describe("POST /api/auth/free-signup", () => {
     expect((await POST(req(GOOD))).status).toBe(429);
   });
 
+  it("400 with a fixable message when Supabase rejects the address", async () => {
+    signInWithOtp.mockResolvedValue({
+      error: {
+        status: 400,
+        code: "email_address_invalid",
+        message: 'Email address "x@testemail.com" is invalid',
+      },
+    });
+    const r = await POST(req(GOOD));
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(/can't receive mail/);
+  });
+
   it("502 when the email could not be sent", async () => {
     signInWithOtp.mockResolvedValue({
       error: { status: 500, message: "smtp" },

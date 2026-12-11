@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { TermsAcceptanceForm } from '@/components/TermsAcceptanceForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LoaderCircle } from 'lucide-react';
+import { toast } from 'sonner';
 
 function AcceptTermsContent() {
   const router = useRouter();
@@ -75,7 +76,12 @@ function AcceptTermsContent() {
       clearStoredSignup();
       setEmailSent(true);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Could not start your free account.');
+      const message =
+        error instanceof Error ? error.message : 'Could not start your free account.';
+      // The inline box sits above the documents, out of view from the button
+      // the user just pressed; the toast is what they actually see.
+      setSubmitError(message);
+      toast.error(message);
     }
   };
 
@@ -93,12 +99,12 @@ function AcceptTermsContent() {
       }
 
       const data = await response.json();
-      if (data.url) {
-        clearStoredSignup();
-        window.location.href = data.url;
-      }
+      if (!data.url) throw new Error('Failed to create checkout session');
+      clearStoredSignup();
+      window.location.href = data.url;
     } catch (error) {
       console.error('Error creating checkout session:', error);
+      toast.error('Could not start checkout. Please try again.');
     }
   };
 
