@@ -340,6 +340,165 @@ describe('stripe webhook POST', () => {
     })
   })
 
+  // The email on a signup checkout is whatever the buyer typed, and Stripe
+  // does not verify it. Matching on it let anyone attach a subscription to
+  // someone else's account and overwrite that account's Stripe ids.
+  describe('a signup checkout never links to an account by email', () => {
+    function setup({
+      type = 'checkout.session.completed',
+      customerMetadata = { terms_accepted: 'true' } as Record<string, string>,
+    } = {}) {
+      constructEvent.mockReturnValue(
+        type === 'checkout.session.completed'
+          ? {
+              type,
+              data: {
+                object: {
+                  id: 'cs_1',
+                  customer: 'cus_buyer',
+                  subscription: 'sub_buyer',
+                  customer_details: { email: 'taken@b.com' },
+                },
+              },
+            }
+          : { type, data: { object: { id: 'sub_buyer', customer: 'cus_buyer' } } },
+      )
+      subsRetrieve.mockResolvedValue({
+        id: 'sub_buyer',
+        status: 'active',
+        items: {
+          data: [{ id: 'si_lic', price: { recurring: { usage_type: 'licensed' } } }],
+        },
+      })
+      customersRetrieve.mockResolvedValue({
+        email: 'taken@b.com',
+        metadata: customerMetadata,
+      })
+      const ilike = jest.fn(() => ({
+        limit: jest
+          .fn()
+          .mockResolvedValue({ data: [{ id: 'victim', email: 'taken@b.com' }], error: null }),
+      }))
+      const profilesUpsert = jest.fn().mockResolvedValue({ error: null })
+      const subsUpsert = jest.fn().mockResolvedValue({ error: null })
+      fromMock.mockImplementation((tbl: string) => {
+        if (tbl === 'profiles') {
+          return {
+            select: jest.fn(() => ({
+              eq: jest.fn(() => ({ maybeSingle: jest.fn().mockResolvedValue({ data: null }) })),
+              ilike,
+            })),
+            upsert: profilesUpsert,
+          }
+        }
+        if (tbl === 'subscriptions') return { upsert: subsUpsert }
+        throw new Error('unknown table ' + tbl)
+      })
+      adminCreateUser.mockResolvedValue({ data: { user: { id: 'buyer' } }, error: null })
+      return { ilike, profilesUpsert, subsUpsert }
+    }
+
+    let errorSpy: jest.SpyInstance
+    beforeEach(() => {
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    })
+    afterEach(() => errorSpy.mockRestore())
+
+    it('does not look the profile up by email', async () => {
+      const { ilike, profilesUpsert } = setup()
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(ilike).not.toHaveBeenCalled()
+      expect(profilesUpsert).not.toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'victim' }),
+        expect.anything(),
+      )
+      expect(profilesUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'buyer', stripe_customer_id: 'cus_buyer' }),
+        { onConflict: 'id' },
+      )
+    })
+
+    it('leaves an existing account alone and does not retry', async () => {
+      const { profilesUpsert, subsUpsert } = setup()
+      adminListUsers.mockResolvedValue({
+        data: { users: [{ id: 'victim', email: 'Taken@b.com', app_metadata: {} }] },
+        error: null,
+      })
+      const r = await POST(makeReq('{}'))
+      // 200: createUser() could never succeed, so a retry would only loop.
+      expect(r.status).toBe(200)
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(profilesUpsert).not.toHaveBeenCalled()
+      expect(subsUpsert).not.toHaveBeenCalled()
+      // Logged for a manual refund, by id only.
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/already has an account/),
+        { stripeCustomerId: 'cus_buyer', subscriptionId: 'sub_buyer', checkoutSessionId: 'cs_1' },
+      )
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('taken@b.com')
+    })
+
+    // Stripe sends checkout.session.completed and subscription.created in
+    // either order; the second must use the user the first just created.
+    it('uses the account this same checkout created', async () => {
+      const { subsUpsert } = setup()
+      adminListUsers.mockResolvedValue({
+        data: {
+          users: [
+            {
+              id: 'just-created',
+              email: 'taken@b.com',
+              app_metadata: { stripe_checkout_session_id: 'cs_1' },
+            },
+          ],
+        },
+        error: null,
+      })
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(subsUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'just-created' }),
+        { onConflict: 'stripe_subscription_id' },
+      )
+      expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    // subscription.created that cannot find its Checkout Session still
+    // knows it came from signup, from the customer's metadata.
+    it('recognises a signup customer when the session lookup finds nothing', async () => {
+      const { ilike, subsUpsert } = setup({
+        type: 'customer.subscription.created',
+        customerMetadata: { signup_checkout: 'true', terms_accepted: 'true' },
+      })
+      adminListUsers.mockResolvedValue({
+        data: { users: [{ id: 'victim', email: 'taken@b.com', app_metadata: {} }] },
+        error: null,
+      })
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(ilike).not.toHaveBeenCalled()
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(subsUpsert).not.toHaveBeenCalled()
+    })
+
+    it('still links a Dashboard subscription by email', async () => {
+      const { ilike, subsUpsert } = setup({
+        type: 'customer.subscription.created',
+        customerMetadata: {},
+      })
+      const r = await POST(makeReq('{}'))
+      expect(r.status).toBe(200)
+      expect(ilike).toHaveBeenCalled()
+      expect(adminCreateUser).not.toHaveBeenCalled()
+      expect(subsUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'victim' }),
+        { onConflict: 'stripe_subscription_id' },
+      )
+    })
+  })
+
   describe('customer.subscription.created creating the user', () => {
     function setupNewUser() {
       constructEvent.mockReturnValue({

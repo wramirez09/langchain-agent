@@ -14,6 +14,12 @@ jest.mock('stripe', () => ({
   })),
 }))
 
+const emailHasAccount = jest.fn()
+jest.mock('@/lib/supabaseAdmin', () => ({ supabaseAdmin: { tag: 'admin' } }))
+jest.mock('@/lib/billing/existingAccount', () => ({
+  emailHasAccount: (...a: any[]) => emailHasAccount(...a),
+}))
+
 import { POST } from '../route'
 
 function makeReq(body: any, headers: Record<string, string> = {}) {
@@ -26,6 +32,7 @@ function makeReq(body: any, headers: Record<string, string> = {}) {
 beforeEach(() => {
   jest.clearAllMocks()
   customersCreate.mockResolvedValue({ id: 'cus_new' })
+  emailHasAccount.mockResolvedValue(false)
   process.env.STRIPE_SECRET_KEY = 'sk_test'
   process.env.STRIPE_SUBSCRIPTION_PRICE_ID = 'price_sub'
   process.env.STRIPE_METERED_PRICE_ID = 'price_met'
@@ -112,5 +119,40 @@ describe('create-checkout-session POST', () => {
     sessionsCreate.mockResolvedValue({ url: null })
     const r = await POST(makeReq({ email: 'a@b.com', name: 'A' }))
     expect(r.status).toBe(500)
+  })
+
+  // A checkout never attaches to an existing account, so paying with an
+  // email that has one would leave the buyer charged with nothing to sign in
+  // to. Refuse before any Stripe object is created.
+  it('refuses an email that already has an account, before payment', async () => {
+    emailHasAccount.mockResolvedValue(true)
+    const r = await POST(makeReq({ email: 'taken@b.com', name: 'A' }))
+    expect(r.status).toBe(409)
+    expect(await r.json()).toEqual({
+      error: expect.stringMatching(/already exists/),
+      code: 'account_exists',
+      redirect: '/auth/login',
+    })
+    expect(emailHasAccount).toHaveBeenCalledWith({ tag: 'admin' }, 'taken@b.com')
+    expect(customersCreate).not.toHaveBeenCalled()
+    expect(sessionsCreate).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 without creating anything when the account lookup fails', async () => {
+    emailHasAccount.mockRejectedValue(new Error('auth down'))
+    const r = await POST(makeReq({ email: 'a@b.com', name: 'A' }))
+    expect(r.status).toBe(500)
+    expect(customersCreate).not.toHaveBeenCalled()
+    expect(sessionsCreate).not.toHaveBeenCalled()
+  })
+
+  it('marks the customer as created by the signup checkout', async () => {
+    sessionsCreate.mockResolvedValue({ url: 'https://checkout/m' })
+    await POST(makeReq({ email: 'a@b.com', name: 'A' }))
+    expect(customersCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ signup_checkout: 'true' }),
+      }),
+    )
   })
 })
