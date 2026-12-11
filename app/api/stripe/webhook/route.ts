@@ -3,7 +3,10 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getStripe } from "@/lib/stripe";
-import { checkoutAppMetadata } from "@/lib/billing/checkoutAccount";
+import {
+    checkoutAppMetadata,
+    findAuthUserByEmail,
+} from "@/lib/billing/checkoutAccount";
 import { findProfileIdByEmail } from "@/lib/billing/profileByEmail";
 
 
@@ -105,22 +108,17 @@ export async function POST(req: Request) {
             if (byEmail) return byEmail;
 
             // Auth user may exist without a profiles row. There is no
-            // admin-API lookup by email, so scan — bounded, since this only
-            // runs on the non-Checkout path.
-            for (let page = 1; page <= 10; page++) {
-                const { data, error } = await supabaseAdmin.auth.admin.listUsers({
-                    page,
-                    perPage: 200,
-                });
-                if (error || !data?.users?.length) break;
-                const hit = data.users.find(
-                    (u) => (u.email ?? "").toLowerCase() === email.toLowerCase(),
-                );
-                if (hit) return hit.id;
-                if (data.users.length < 200) break;
-            }
-
-            return null;
+            // admin-API lookup by email, so page through every user. This
+            // used to stop after 2000 users, and an existing user past that
+            // point fell through to createUser(), which fails with "already
+            // registered" on every Stripe retry, so the subscription was never
+            // provisioned. A listUsers error now throws (500, Stripe retries)
+            // instead of being read as "no such user".
+            const authUser = await findAuthUserByEmail(
+                supabaseAdmin.auth.admin,
+                email,
+            );
+            return authUser?.id ?? null;
         };
 
         /* ------------------------------------------------------------
