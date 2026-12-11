@@ -93,7 +93,9 @@ describe('stripe webhook POST', () => {
 
     const profilesSelectMaybe = jest.fn().mockResolvedValue({ data: null })
     const profilesEqSelect = jest.fn(() => ({ maybeSingle: profilesSelectMaybe }))
-    const profilesIlike = jest.fn(() => ({ maybeSingle: profilesSelectMaybe }))
+    const profilesIlike = jest.fn(() => ({
+      limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+    }))
     const profilesSelect = jest.fn(() => ({
       eq: profilesEqSelect,
       ilike: profilesIlike,
@@ -172,7 +174,9 @@ describe('stripe webhook POST', () => {
     const profilesSelectMaybe = jest.fn().mockResolvedValue({ data: null })
     const profilesSelect = jest.fn(() => ({
       eq: jest.fn(() => ({ maybeSingle: profilesSelectMaybe })),
-      ilike: jest.fn(() => ({ maybeSingle: profilesSelectMaybe })),
+      ilike: jest.fn(() => ({
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      })),
     }))
     const profilesUpsert = jest.fn().mockResolvedValue({ error: null })
     const subsUpsert = jest.fn().mockResolvedValue({ error: null })
@@ -203,6 +207,68 @@ describe('stripe webhook POST', () => {
     )
   })
 
+  // The customer's email is whatever the buyer typed into Checkout. Matched
+  // as a LIKE pattern, `j_hn@b.com` found john@b.com's profile and wrote this
+  // buyer's Stripe customer and subscription onto john's account.
+  it('does not treat _ in the customer email as a wildcard', async () => {
+    constructEvent.mockReturnValue({
+      type: 'customer.subscription.created',
+      data: { object: { id: 'sub_w', customer: 'cus_w' } },
+    })
+    subsRetrieve.mockResolvedValue({
+      id: 'sub_w',
+      status: 'active',
+      items: {
+        data: [{ id: 'si_lic', price: { recurring: { usage_type: 'licensed' } } }],
+      },
+    })
+    customersRetrieve.mockResolvedValue({ email: 'j_hn@b.com', metadata: {} })
+
+    const ilike = jest.fn(() => ({
+      // What Postgres would return for the unescaped pattern.
+      limit: jest
+        .fn()
+        .mockResolvedValue({ data: [{ id: 'victim', email: 'john@b.com' }], error: null }),
+    }))
+    const profilesUpsert = jest.fn().mockResolvedValue({ error: null })
+    const subsUpsert = jest.fn().mockResolvedValue({ error: null })
+    fromMock.mockImplementation((tbl: string) => {
+      if (tbl === 'profiles') {
+        return {
+          select: jest.fn(() => ({
+            eq: jest.fn(() => ({ maybeSingle: jest.fn().mockResolvedValue({ data: null }) })),
+            ilike,
+          })),
+          upsert: profilesUpsert,
+        }
+      }
+      if (tbl === 'subscriptions') return { upsert: subsUpsert }
+      throw new Error('unknown table ' + tbl)
+    })
+    adminListUsers.mockResolvedValue({
+      data: { users: [{ id: 'victim', email: 'john@b.com' }] },
+      error: null,
+    })
+    adminCreateUser.mockResolvedValue({ data: { user: { id: 'buyer' } }, error: null })
+
+    const r = await POST(makeReq('{}'))
+    expect(r.status).toBe(200)
+    expect(ilike).toHaveBeenCalledWith('email', 'j\\_hn@b.com')
+    expect(adminCreateUser).toHaveBeenCalledWith({ email: 'j_hn@b.com', email_confirm: true })
+    expect(profilesUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'buyer', stripe_customer_id: 'cus_w' }),
+      { onConflict: 'id' },
+    )
+    expect(profilesUpsert).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'victim' }),
+      expect.anything(),
+    )
+    expect(subsUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 'buyer' }),
+      expect.anything(),
+    )
+  })
+
   describe('customer.subscription.created creating the user', () => {
     function setupNewUser() {
       constructEvent.mockReturnValue({
@@ -220,7 +286,9 @@ describe('stripe webhook POST', () => {
       const maybe = jest.fn().mockResolvedValue({ data: null })
       const profilesSelect = jest.fn(() => ({
         eq: jest.fn(() => ({ maybeSingle: maybe })),
-        ilike: jest.fn(() => ({ maybeSingle: maybe })),
+        ilike: jest.fn(() => ({
+          limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+        })),
       }))
       fromMock.mockImplementation((tbl: string) => {
         if (tbl === 'profiles') {

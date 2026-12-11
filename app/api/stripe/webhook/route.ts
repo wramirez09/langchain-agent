@@ -4,6 +4,7 @@ import Stripe from "stripe";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getStripe } from "@/lib/stripe";
 import { checkoutAppMetadata } from "@/lib/billing/checkoutAccount";
+import { findProfileIdByEmail } from "@/lib/billing/profileByEmail";
 
 
 
@@ -97,12 +98,11 @@ export async function POST(req: Request) {
 
             if (!email) return null;
 
-            const { data: byEmail } = await supabaseAdmin
-                .from("profiles")
-                .select("id")
-                .ilike("email", email)
-                .maybeSingle();
-            if (byEmail?.id) return byEmail.id;
+            // Exact match only: `email` is whatever the buyer typed into
+            // Checkout, and as a LIKE pattern its `_` or `%` would match
+            // someone else's profile.
+            const byEmail = await findProfileIdByEmail(supabaseAdmin, email);
+            if (byEmail) return byEmail;
 
             // Auth user may exist without a profiles row. There is no
             // admin-API lookup by email, so scan — bounded, since this only
