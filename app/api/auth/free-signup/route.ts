@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { createClient } from "@/utils/server";
 import { checkSubjectLimit } from "@/lib/rateLimit";
-import { resolveBaseUrl } from "@/lib/api/baseUrl";
 
 /**
  * POST /api/auth/free-signup — start a free-plan account. No card, no Stripe.
@@ -65,12 +64,19 @@ export async function POST(req: Request) {
   }
 
   const next = encodeURIComponent("/auth/update-password?welcome=1");
+  // The link must come back to the origin this request came from: signInWithOtp
+  // stores the PKCE code verifier in a cookie on this origin, and
+  // /auth/callback can only exchange the code where that cookie exists. A
+  // configured site URL (production) would strand preview and local signups
+  // on "PKCE code verifier not found". Supabase's redirect allowlist still
+  // decides which origins are accepted.
+  const origin = new URL(req.url).origin;
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${resolveBaseUrl()}/auth/callback?next=${next}`,
+      emailRedirectTo: `${origin}/auth/callback?next=${next}`,
       data: {
         full_name: name,
         plan_selected: "free",

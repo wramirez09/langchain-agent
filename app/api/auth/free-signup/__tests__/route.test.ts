@@ -52,6 +52,24 @@ describe("POST /api/auth/free-signup", () => {
     expect(typeof arg.options.data.terms_accepted_at).toBe("string");
   });
 
+  it("links back to the origin the signup started on, not the configured site URL", async () => {
+    // The PKCE verifier cookie lives on the requesting origin; a link to
+    // production from a preview signup can never be exchanged.
+    process.env.NEXT_PUBLIC_SITE_URL = "https://app.notedoctor.ai";
+    const preview = new Request(
+      "https://preauthproduction-git-x-notedoctorai.vercel.app/api/auth/free-signup",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(GOOD),
+      },
+    );
+    expect((await POST(preview)).status).toBe(200);
+    expect(signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(
+      "https://preauthproduction-git-x-notedoctorai.vercel.app/auth/callback?next=%2Fauth%2Fupdate-password%3Fwelcome%3D1",
+    );
+  });
+
   it.each([
     ["terms not accepted", { ...GOOD, termsAccepted: false }],
     ["a bad email", { ...GOOD, email: "nope" }],
