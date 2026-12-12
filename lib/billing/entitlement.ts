@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 import { resolveBaseUrl } from "@/lib/api/baseUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
+import { followupLimit, freeLimit, type QuotaKind } from "./freeLimits";
+
 /**
  * Single source of truth for "what plan is this user on?" — and, through
  * `getActiveSubscription`, for "which Stripe subscription do we bill?".
@@ -128,7 +130,10 @@ export async function getEntitlement(userId: string): Promise<Entitlement> {
 /* Free-tier quota                                                     */
 /* ------------------------------------------------------------------ */
 
-export type QuotaKind = "screening" | "lookup";
+// The limits themselves are pure and live in ./freeLimits, so the public
+// landing page can read them without importing the Supabase admin client.
+export { freeLimit, followupLimit } from "./freeLimits";
+export type { QuotaKind } from "./freeLimits";
 
 /**
  * Which `usage_logs.usage_type`s each quota counts. A screening is one
@@ -142,21 +147,6 @@ export const QUOTA_USAGE_TYPES: Record<QuotaKind, readonly string[]> = {
   screening: ["orchestrator"],
   lookup: ["chat", "mcp_tool", "mcp_extract", "mcp_resource"],
 };
-
-const DEFAULT_LIMITS: Record<QuotaKind, number> = {
-  screening: 10,
-  lookup: 100,
-};
-const LIMIT_ENV: Record<QuotaKind, string> = {
-  screening: "FREE_SCREENINGS_PER_MONTH",
-  lookup: "FREE_LOOKUPS_PER_MONTH",
-};
-
-export function freeLimit(kind: QuotaKind): number {
-  const raw = process.env[LIMIT_ENV[kind]];
-  const n = raw === undefined || raw === "" ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_LIMITS[kind];
-}
 
 export function monthWindow(now: Date = new Date()): {
   start: Date;
@@ -226,16 +216,6 @@ export async function countUsageThisMonth(
  * Paid billing is unaffected: every run is still metered. Only the free-plan
  * count reads these tags.
  */
-
-const DEFAULT_FOLLOWUPS_PER_SCREENING = 20;
-
-export function followupLimit(): number {
-  const raw = process.env.FREE_FOLLOWUPS_PER_SCREENING;
-  const n = raw === undefined || raw === "" ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0
-    ? Math.floor(n)
-    : DEFAULT_FOLLOWUPS_PER_SCREENING;
-}
 
 type ChatMessageLike = { role?: unknown; content?: unknown; parts?: unknown };
 

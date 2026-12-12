@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NoteDoctor.AI landing page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; color: {{t.text}}; background-color: {{t.bg}}; background-image: radial-gradient(circle, {{t.dot}} 1px, transparent 1px); background-size: 36px 36px; -webkit-font-smoothing: antialiased;">
+
+<header style="position: sticky; top: 0; z-index: 20; background: {{t.headerBg}}; border-bottom: 1px solid {{t.headerBorder}}; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);">
+<div style="max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px;">
+<a href="#top" style="display: flex; align-items: center; gap: 10px; color: {{t.text}}; text-decoration: none;">
+<img src="/_blob/179dcfcefb2a1d9e3a72276db5ce8821" alt="" style="display: block; width: 32px; height: 32px;">
+<span style="font-size: 17px; font-weight: 700; letter-spacing: -0.01em;">NoteDoctor.AI</span>
+</a>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px;">
+<a href="#how" style="padding: 8px 0; font-size: 14px; font-weight: 500; color: {{t.nav}}; text-decoration: none;">How It Works</a>
+<a href="#features" style="padding: 8px 0; font-size: 14px; font-weight: 500; color: {{t.nav}}; text-decoration: none;">Features</a>
+<a href="#pricing" style="padding: 8px 0; font-size: 14px; font-weight: 500; color: {{t.nav}}; text-decoration: none;">Pricing</a>
+<a href="#developers" style="padding: 8px 0; font-size: 14px; font-weight: 500; color: {{t.nav}}; text-decoration: none;">Developers</a>
+<a href="#faq" style="padding: 8px 0; font-size: 14px; font-weight: 500; color: {{t.nav}}; text-decoration: none;">FAQ</a>
+</nav>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+<div role="group" aria-label="Theme" style="display: flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid {{t.border}}; background: {{t.segBg}};">
+<button type="button" aria-label="Light theme" aria-pressed="{{selLight}}" onClick="{{setLight}}" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 32px; padding: 0; border: 0; border-radius: 7px; cursor: pointer; background: {{segL.bg}}; color: {{segL.fg}}; box-shadow: {{segL.shadow}};"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></button>
+<button type="button" aria-label="Dark theme" aria-pressed="{{selDark}}" onClick="{{setDark}}" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 32px; padding: 0; border: 0; border-radius: 7px; cursor: pointer; background: {{segD.bg}}; color: {{segD.fg}}; box-shadow: {{segD.shadow}};"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></button>
+<button type="button" aria-label="Match system theme" aria-pressed="{{selSystem}}" onClick="{{setSystem}}" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 32px; padding: 0; border: 0; border-radius: 7px; cursor: pointer; background: {{segS.bg}}; color: {{segS.fg}}; box-shadow: {{segS.shadow}};"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg></button>
+</div>
+<a href="https://app.notedoctor.ai/auth/login" style="display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 9px; background: {{t.signInBg}}; color: {{t.signInFg}}; font-size: 14px; font-weight: 600; text-decoration: none;">Sign In</a>
+<a href="https://app.notedoctor.ai/auth/sign-up" style="display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 9px; background: {{t.blue}}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: {{t.btnGlow}};">Sign Up Free</a>
+</div>
+</div>
+</header>
+
+<main>
+
+<section id="top" style="position: relative; overflow: hidden; padding: 96px 24px 104px; text-align: center;">
+<div aria-hidden="true" style="position: absolute; top: -120px; left: 50%; width: 1100px; height: 720px; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 30%, {{t.glow}} 0%, transparent 70%); pointer-events: none;"></div>
+<div style="position: relative; max-width: 1100px; margin: 0 auto;">
+<div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 9999px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase;"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 9999px; background: {{t.blue}}; box-shadow: 0 0 6px {{t.blue}};"></span>Free plan · No credit card required</div>
+<h1 style="margin: 28px auto 24px; max-width: 880px; font-size: clamp(40px, 5.6vw, 72px); line-height: 1.08; font-weight: 800; letter-spacing: -0.03em;"><span style="display: inline-block;">Catch What's Missing</span> <span style="display: inline-block; background: linear-gradient(135deg, {{t.gradFrom}} 0%, {{t.gradTo}} 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;">Before the Payer Does.</span></h1>
+<p style="margin: 0 auto; max-width: 600px; font-size: 18px; line-height: 1.7; color: {{t.muted}};">NoteDoctor.AI screens each prior authorization against Medicare and commercial payer criteria and flags missing documentation before you submit — so you can focus on care, not paperwork.</p>
+<div style="margin-top: 40px; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;">
+<a href="https://app.notedoctor.ai/auth/sign-up" style="display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 30px; border-radius: 9px; background: {{t.blue}}; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; box-shadow: {{t.btnGlow}};">Sign Up Free</a>
+<a href="#how" style="display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 24px; border-radius: 9px; border: 1px solid {{t.border}}; background: {{t.surface}}; color: {{t.text}}; font-size: 15px; font-weight: 500; text-decoration: none;">See how it works →</a>
+</div>
+<ul style="list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; font-size: 13px; font-weight: 500; line-height: 1.5; color: {{t.muted}};">
+<li style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 9999px; border: 1px solid {{t.okBorder}}; background: {{t.okDim}}; color: {{t.ok}};"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5,6.2 5,8.5 9.5,3.5"></polyline></svg></span>10 free screenings every month</li>
+<li style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 9999px; border: 1px solid {{t.okBorder}}; background: {{t.okDim}}; color: {{t.ok}};"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5,6.2 5,8.5 9.5,3.5"></polyline></svg></span>No credit card required</li>
+<li style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 9999px; border: 1px solid {{t.okBorder}}; background: {{t.okDim}}; color: {{t.ok}};"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5,6.2 5,8.5 9.5,3.5"></polyline></svg></span>PHI redacted in your browser</li>
+</ul>
+
+<figure aria-label="Sample readiness report for a lumbar MRI request" style="position: relative; max-width: 980px; margin: 64px auto 0; text-align: left;">
+<div aria-hidden="true" style="position: absolute; top: -60px; right: -80px; bottom: -60px; left: -80px; background: radial-gradient(ellipse at 50% 45%, {{t.glow}} 0%, transparent 70%); pointer-events: none;"></div>
+<div style="position: relative; overflow: hidden; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.08); background: #0b0f19; color: #f0f4ff; box-shadow: {{t.panelShadow}};">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid rgba(255, 255, 255, 0.07);">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #ff5f57;"></span>
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #febc2e;"></span>
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #28c840;"></span>
+<span style="margin-left: 8px; font-size: 12.5px; color: rgba(240, 244, 255, 0.6);">NoteDoctor.AI — Readiness report</span>
+<span style="margin-left: auto; padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; color: #f0f4ff;">Sample</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 1px; background: rgba(255, 255, 255, 0.07);">
+<div style="display: flex; flex-direction: column; gap: 24px; padding: 28px 30px; background: #0b0f19;">
+<div>
+<div style="font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: #60a5fa;">Request overview</div>
+<div style="margin-top: 10px; font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em;">MRI lumbar spine without contrast</div>
+<div style="margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px;">
+<span style="padding: 4px 9px; border-radius: 6px; background: rgba(59, 130, 246, 0.16); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; color: #93c5fd;">CPT 72148</span>
+<span style="padding: 4px 9px; border-radius: 6px; background: rgba(59, 130, 246, 0.16); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; color: #93c5fd;">ICD-10 M54.16</span>
+<span style="padding: 4px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 12px; font-weight: 500; color: rgba(240, 244, 255, 0.78);">Commercial PPO</span>
+<span style="padding: 4px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 12px; font-weight: 500; color: rgba(240, 244, 255, 0.78);">Texas</span>
+</div>
+</div>
+<div>
+<div style="font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: #60a5fa;">Prior authorization</div>
+<div style="margin-top: 12px; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 9999px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(251, 191, 36, 0.12); color: #fbbf24; font-size: 13px; font-weight: 700; line-height: 1.5;">⚠ Required</div>
+<p style="margin: 12px 0 0; font-size: 14px; line-height: 1.65; color: rgba(240, 244, 255, 0.62);">Advanced imaging of the lumbar spine needs approval under this plan's imaging guideline.</p>
+</div>
+<div style="padding: 16px 18px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03);">
+<div aria-hidden="true" style="display: flex; gap: 6px;">
+<span style="flex: 1; height: 6px; border-radius: 3px; background: #4ade80;"></span>
+<span style="flex: 1; height: 6px; border-radius: 3px; background: #4ade80;"></span>
+<span style="flex: 1; height: 6px; border-radius: 3px; background: #fbbf24;"></span>
+</div>
+<div style="margin-top: 12px; font-size: 14px; font-weight: 700; line-height: 1.5;">2 of 3 criteria met</div>
+<div style="margin-top: 4px; font-size: 13.5px; line-height: 1.6; color: rgba(240, 244, 255, 0.62);">Add the neurological exam findings, then submit.</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 24px; padding: 28px 30px; background: #0b0f19;">
+<div>
+<div style="font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: #60a5fa;">Medical necessity criteria</div>
+<ul style="list-style: none; margin: 10px 0 0; padding: 0;">
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07);"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #4ade80; font-weight: 700;">✓</span>Radicular symptoms documented</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(74, 222, 128, 0.12); color: #4ade80; font-size: 12px; font-weight: 600; line-height: 1.6;">Met</span></li>
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07);"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #4ade80; font-weight: 700;">✓</span>Six weeks of failed conservative therapy</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(74, 222, 128, 0.12); color: #4ade80; font-size: 12px; font-weight: 600; line-height: 1.6;">Met</span></li>
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0 0;"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #fbbf24; font-weight: 700;">⚠</span>Neurological deficit on exam</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(251, 191, 36, 0.12); color: #fbbf24; font-size: 12px; font-weight: 600; line-height: 1.6;">Not met</span></li>
+</ul>
+</div>
+<div>
+<div style="font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: #60a5fa;">Required documentation</div>
+<ul style="list-style: none; margin: 10px 0 0; padding: 0;">
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07);"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #4ade80; font-weight: 700;">✓</span>Symptom onset and duration</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(74, 222, 128, 0.12); color: #4ade80; font-size: 12px; font-weight: 600; line-height: 1.6;">Provided</span></li>
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07);"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #4ade80; font-weight: 700;">✓</span>PT and medication history</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(74, 222, 128, 0.12); color: #4ade80; font-size: 12px; font-weight: 600; line-height: 1.6;">Provided</span></li>
+<li style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 0 0;"><span style="display: flex; gap: 10px; font-size: 14px; line-height: 1.5;"><span aria-hidden="true" style="color: #fbbf24; font-weight: 700;">⚠</span>Strength, reflex and straight-leg-raise findings</span><span style="flex-shrink: 0; padding: 2px 9px; border-radius: 9999px; background: rgba(251, 191, 36, 0.12); color: #fbbf24; font-size: 12px; font-weight: 600; line-height: 1.6;">Missing</span></li>
+</ul>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 30px; border-top: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.02);">
+<span style="font-size: 12.5px; color: rgba(240, 244, 255, 0.6);">4 identifiers removed before screening</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px;">
+<span style="display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); font-size: 12.5px; font-weight: 600; color: #f0f4ff;"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8z"></path></svg>Ask a follow-up</span>
+<span style="display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); font-size: 12.5px; font-weight: 600; color: #f0f4ff;"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M12 12v6M9 15l3 3 3-3"></path></svg>Export PDF</span>
+</div>
+</div>
+</div>
+</figure>
+</div>
+</section>
+
+<section id="problem" style="scroll-margin-top: 88px; padding: 96px 24px; background: {{t.bg2}};">
+<div style="max-width: 1100px; margin: 0 auto;">
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: {{t.blueMid}};">The Problem</p>
+<h2 style="margin: 0 0 16px; font-size: clamp(28px, 3.5vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.025em;">Prior Authorization Is Broken</h2>
+<p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: {{t.muted}};">A system meant to manage costs now stands between patients and care — and the paperwork lands on your team.</p>
+<div style="margin-top: 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 1px; overflow: hidden; border-radius: 16px; border: 1px solid {{t.border}}; background: {{t.border}};">
+<div style="padding: 40px; background: {{t.card}};">
+<div style="font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: {{t.blueMid}};">53M</div>
+<h3 style="margin: 18px 0 10px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">A System Overloaded</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Nearly 53 million prior authorization requests went to Medicare Advantage insurers in 2024, up from 49.8 million in 2023.</p>
+</div>
+<div style="padding: 40px; background: {{t.card}};">
+<div style="font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: {{t.blueMid}};">81%</div>
+<h3 style="margin: 18px 0 10px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Denials That Don't Hold Up</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Only 11.5% of denied requests were appealed in 2024, but 80.7% of those appeals overturned the original denial.</p>
+</div>
+<div style="padding: 40px; background: {{t.card}};">
+<div style="font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: {{t.blueMid}};">13 hrs</div>
+<h3 style="margin: 18px 0 10px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Time Taken From Patients</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Physicians and their staff spend 13 hours a week on prior authorization, and 94% of physicians say it contributes to burnout.</p>
+</div>
+</div>
+<p style="margin: 28px 0 0; font-size: 12px; line-height: 1.5; color: {{t.muted}};">Sources: <a href="https://www.kff.org/medicare/medicare-advantage-insurers-made-nearly-53-million-prior-authorization-determinations-in-2024/" style="color: {{t.muted}}; text-decoration: underline;">KFF, Medicare Advantage prior authorization, 2024 data</a> · <a href="https://www.ama-assn.org/press-center/ama-press-releases/ama-survey-prior-authorization-reform-pledge-falls-short-physicians" style="color: {{t.muted}}; text-decoration: underline;">AMA Prior Authorization Physician Survey, 2025</a></p>
+</div>
+</section>
+
+<section id="how" style="scroll-margin-top: 88px; padding: 96px 24px;">
+<div style="max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 64px; align-items: center;">
+<div>
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: {{t.blueMid}};">How It Works</p>
+<h2 style="margin: 0 0 16px; font-size: clamp(28px, 3.5vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.025em;">From Clinical Note to Clear Answer</h2>
+<p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: {{t.muted}};">Attach a note or enter the request. Your readiness report comes back in about a minute.</p>
+<ol style="list-style: none; margin: 40px 0 0; padding: 0; display: flex; flex-direction: column; gap: 28px;">
+<li style="display: flex; align-items: flex-start; gap: 20px;"><span aria-hidden="true" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 13px; font-weight: 700;">01</span><div><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em;">Add the request</h3><p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Attach a clinical note as a PDF or text file, or enter the CPT/HCPCS and ICD-10 codes, payer and state.</p></div></li>
+<li style="display: flex; align-items: flex-start; gap: 20px;"><span aria-hidden="true" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 13px; font-weight: 700;">02</span><div><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em;">Identifiers stay on your device</h3><p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Names, dates and record numbers are removed in your browser, and you confirm the redactions before anything is sent.</p></div></li>
+<li style="display: flex; align-items: flex-start; gap: 20px;"><span aria-hidden="true" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 13px; font-weight: 700;">03</span><div><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em;">Screened against the right policy</h3><p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">NoteDoctor.AI finds the criteria that govern the request — Medicare NCDs and LCDs or commercial guidelines — and checks your documentation against them.</p></div></li>
+<li style="display: flex; align-items: flex-start; gap: 20px;"><span aria-hidden="true" style="flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 13px; font-weight: 700;">04</span><div><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em;">Get a readiness report</h3><p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">See whether prior auth is required, which criteria are met and what to document. Ask follow-up questions or export a PDF.</p></div></li>
+</ol>
+</div>
+<div style="position: relative; overflow: hidden; padding: 36px; border-radius: 16px; border: 1px solid {{t.border}}; background: {{t.card}};">
+<div aria-hidden="true" style="position: absolute; right: -80px; bottom: -80px; width: 280px; height: 280px; border-radius: 9999px; background: radial-gradient(circle, {{t.glow}} 0%, transparent 70%); pointer-events: none;"></div>
+<figure aria-label="A clinical note with identifiers redacted in the browser" style="position: relative; margin: 0; overflow: hidden; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: #0b0f19; color: #f0f4ff;">
+<div style="display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid rgba(255, 255, 255, 0.07);">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #ff5f57;"></span>
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #febc2e;"></span>
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #28c840;"></span>
+<span style="margin-left: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: rgba(240, 244, 255, 0.6);">clinical-note.pdf</span>
+<span style="margin-left: auto; padding: 3px 8px; border-radius: 6px; background: rgba(74, 222, 128, 0.12); color: #4ade80; font-size: 11.5px; font-weight: 600;">✓ Redacted on this device</span>
+</div>
+<div style="padding: 20px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.8; color: rgba(240, 244, 255, 0.86);">
+<div>Patient: <span style="padding: 1px 5px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 600;">[NAME]</span> · DOB: <span style="padding: 1px 5px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 600;">[DATE]</span></div>
+<div>MRN: <span style="padding: 1px 5px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 600;">[MRN]</span> · Seen: <span style="padding: 1px 5px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #93c5fd; font-weight: 600;">[DATE]</span></div>
+<div style="margin-top: 12px;">54-year-old with low back pain radiating to the left leg for 8 weeks. Completed 6 weeks of PT and naproxen without relief. Numbness along the lateral calf.</div>
+<div style="margin-top: 12px;">Requesting MRI lumbar spine without contrast.</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03);">
+<span style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(240, 244, 255, 0.75);"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 4px; background: #2563eb; color: #ffffff;"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5,6.2 5,8.5 9.5,3.5"></polyline></svg></span>I've reviewed the 4 redactions</span>
+<span style="padding: 8px 14px; border-radius: 8px; background: #2563eb; color: #ffffff; font-size: 13px; font-weight: 600;">Screen note →</span>
+</div>
+</figure>
+</div>
+</div>
+</section>
+
+<section id="features" style="scroll-margin-top: 88px; padding: 96px 24px; background: {{t.bg2}};">
+<div style="max-width: 1100px; margin: 0 auto;">
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: {{t.blueMid}};">Why NoteDoctor.AI</p>
+<h2 style="margin: 0 0 16px; font-size: clamp(28px, 3.5vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.025em;">Built to Keep Physicians Focused on Care</h2>
+<p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: {{t.muted}};">Everything the payer will look for, in one report — before the request goes out.</p>
+<div style="margin-top: 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1px; overflow: hidden; border-radius: 16px; border: 1px solid {{t.border}}; background: {{t.border}};">
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Medicare and Commercial Criteria</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Medicare NCDs and LCDs and commercial payer guidelines in one search — no more digging through policy PDFs.</p>
+</div>
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Documentation Gap Detection</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Every criterion marked met or not met, with the exact documentation still missing.</p>
+</div>
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4M12 17h.01"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Denial Risk Flags</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">See what's likely to trigger a denial while there's still time to fix it.</p>
+</div>
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Likely Codes</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Suggested CPT/HCPCS and ICD-10 options from the note, so the request matches the record.</p>
+</div>
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8z"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">Follow-Up Questions</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Ask about the case in plain language, with answers grounded in the note and the payer policy.</p>
+</div>
+<div style="padding: 36px; background: {{t.card}};">
+<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; box-sizing: border-box; margin-bottom: 24px; border-radius: 12px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M12 12v6M9 15l3 3 3-3"></path></svg></div>
+<h3 style="margin: 0 0 12px; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em;">PDF Export</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.65; color: {{t.muted}};">Save a clean copy of the report for your team and your records.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="developers" style="scroll-margin-top: 88px; position: relative; overflow: hidden; padding: 96px 24px;">
+<div aria-hidden="true" style="position: absolute; top: -40px; left: 10%; width: 700px; height: 420px; background: radial-gradient(ellipse at 50% 50%, {{t.glow}} 0%, transparent 70%); pointer-events: none;"></div>
+<div style="position: relative; max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 56px; align-items: center;">
+<div>
+<div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 9999px; border: 1px solid {{t.blueBorder}}; background: {{t.blueDim}}; color: {{t.blueMid}}; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase;"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 9999px; background: {{t.blue}}; box-shadow: 0 0 6px {{t.blue}};"></span>API &amp; MCP</div>
+<h2 style="margin: 18px 0 14px; font-size: clamp(26px, 3.4vw, 38px); line-height: 1.12; font-weight: 800; letter-spacing: -0.03em;">The Screening Engine, <span style="background: linear-gradient(135deg, {{t.gradFrom}} 0%, {{t.gradTo}} 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;">Wherever You Work.</span></h2>
+<p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: {{t.muted}};">Call it from your EHR or internal tools with the REST API, or connect the MCP server once and ask coverage questions from your AI assistant. Every plan includes access, and the free plan draws on its monthly allowance.</p>
+<div style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px;">
+<span style="padding: 6px 12px; border-radius: 9999px; border: 1px solid {{t.border}}; background: {{t.card}}; color: {{t.muted}}; font-size: 12.5px;">Claude Code</span>
+<span style="padding: 6px 12px; border-radius: 9999px; border: 1px solid {{t.border}}; background: {{t.card}}; color: {{t.muted}}; font-size: 12.5px;">Claude Desktop</span>
+<span style="padding: 6px 12px; border-radius: 9999px; border: 1px solid {{t.border}}; background: {{t.card}}; color: {{t.muted}}; font-size: 12.5px;">Cursor</span>
+<span style="padding: 6px 12px; border-radius: 9999px; border: 1px solid {{t.border}}; background: {{t.card}}; color: {{t.muted}}; font-size: 12.5px;">any MCP client</span>
+</div>
+<div style="margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px 28px;">
+<a href="https://app.notedoctor.ai/api/v1/docs" style="padding: 6px 0; font-size: 15px; font-weight: 600; color: {{t.blueMid}}; text-decoration: none;">Read the API docs →</a>
+<a href="https://notedoctor.ai/developers/mcp" style="padding: 6px 0; font-size: 15px; font-weight: 600; color: {{t.blueMid}}; text-decoration: none;">How to connect MCP →</a>
+</div>
+</div>
+<figure aria-label="Connecting the NoteDoctor.AI MCP server in Claude Code" style="margin: 0; overflow: hidden; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: #0b0f19; color: #f0f4ff; box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.7);">
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid rgba(255, 255, 255, 0.07);">
+<span style="padding: 4px 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: #f0f4ff;">claude code</span>
+</div>
+<pre style="margin: 0; padding: 18px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.75; letter-spacing: -0.01em; color: #f0f4ff;"><span style="color: #8b98ad;"># Connect once — remote server, nothing to install</span>
+claude mcp add --transport http <span style="color: #60a5fa;">notedoctor</span> \
+  https://app.notedoctor.ai/api/mcp \
+  --header <span style="color: #4ade80;">"Authorization: Bearer $ND_API_KEY"</span>
+
+<span style="color: rgba(240, 244, 255, 0.6);">&gt;</span> Does BCBS TX require prior auth for a lumbar MRI
+  after 6 weeks of failed conservative therapy?
+
+<span style="color: #8b98ad;"># =&gt; determination · criteria · codes · documentation</span></pre>
+</figure>
+</div>
+</section>
+
+<section id="pricing" style="scroll-margin-top: 88px; padding: 96px 24px; background: {{t.bg2}};">
+<div style="max-width: 1100px; margin: 0 auto;">
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: {{t.blueMid}};">Pricing</p>
+<h2 style="margin: 0 0 16px; font-size: clamp(28px, 3.5vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.025em;">Start Free. Upgrade When You're Ready.</h2>
+<p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: {{t.muted}};">Every plan runs the same screening engine. Pay only when you need more than the free allowance.</p>
+<div style="margin-top: 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px; align-items: stretch;">
+
+<div style="position: relative; display: flex; flex-direction: column; padding: 40px 34px; border-radius: 18px; border: 1px solid {{t.blue}}; background: {{t.featuredBg}}; box-shadow: 0 0 0 1px {{t.blue}}, 0 12px 48px {{t.glow}};">
+<div style="position: absolute; top: -13px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 9999px; background: {{t.blue}}; color: #ffffff; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;">No credit card</div>
+<div style="margin-bottom: 12px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; color: {{t.muted}};">Get started</div>
+<h3 style="margin: 0 0 8px; font-size: 22px; font-weight: 700; line-height: 1.3;">Free</h3>
+<p style="margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: {{t.muted}};">Screen real requests at no cost.</p>
+<div style="display: flex; align-items: baseline; gap: 4px;"><span style="font-size: 48px; font-weight: 700; line-height: 1;">$0</span><span style="font-size: 15px; color: {{t.muted}};">/ month</span></div>
+<div style="margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid {{t.border}}; background: {{t.surface}}; font-size: 14px; line-height: 1.5; color: {{t.muted}};"><span aria-hidden="true" style="flex-shrink: 0; width: 6px; height: 6px; border-radius: 9999px; background: {{t.blue}};"></span>Resets on the 1st of every month</div>
+<div aria-hidden="true" style="height: 1px; margin: 28px 0; background: {{t.border}};"></div>
+<ul style="list-style: none; margin: 0 0 36px; padding: 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5;">
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>10 screenings a month</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Follow-up questions included</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>100 API and MCP lookups a month</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Same engine and reports as Pro</li>
+</ul>
+<a href="https://app.notedoctor.ai/auth/sign-up" style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 9px; background: {{t.blue}}; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; box-shadow: {{t.btnGlow}};">Sign Up Free</a>
+</div>
+
+<div style="position: relative; display: flex; flex-direction: column; padding: 40px 34px; border-radius: 18px; border: 1px solid {{t.border}}; background: {{t.card}};">
+<div style="margin-bottom: 12px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; color: {{t.muted}};">Core plan</div>
+<h3 style="margin: 0 0 8px; font-size: 22px; font-weight: 700; line-height: 1.3;">NoteDoctor Pro</h3>
+<p style="margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: {{t.muted}};">For practices that screen prior auths every day.</p>
+<div style="display: flex; align-items: baseline; gap: 4px;"><span style="font-size: 48px; font-weight: 700; line-height: 1;">$25</span><span style="font-size: 15px; color: {{t.muted}};">/ month</span></div>
+<div style="margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid {{t.border}}; background: {{t.surface}}; font-size: 14px; line-height: 1.5; color: {{t.muted}};"><span aria-hidden="true" style="flex-shrink: 0; width: 6px; height: 6px; border-radius: 9999px; background: {{t.blue}};"></span><span>+ <strong style="color: {{t.text}};">$0.02</strong> per AI screening call</span></div>
+<div aria-hidden="true" style="height: 1px; margin: 28px 0; background: {{t.border}};"></div>
+<ul style="list-style: none; margin: 0 0 36px; padding: 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5;">
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Unlimited screenings and lookups</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Pay only for what you run</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>API and MCP access</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Cancel anytime</li>
+</ul>
+<a href="https://app.notedoctor.ai/auth/sign-up" style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 9px; border: 1px solid {{t.border}}; background: {{t.surface}}; color: {{t.text}}; font-size: 15px; font-weight: 600; text-decoration: none;">Choose Pro</a>
+</div>
+
+<div style="position: relative; display: flex; flex-direction: column; padding: 40px 34px; border-radius: 18px; border: 1px solid {{t.border}}; background: {{t.card}};">
+<div style="margin-bottom: 12px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; color: {{t.muted}};">For health systems</div>
+<h3 style="margin: 0 0 8px; font-size: 22px; font-weight: 700; line-height: 1.3;">Enterprise</h3>
+<p style="margin: 0 0 28px; font-size: 14px; line-height: 1.6; color: {{t.muted}};">For high-volume practices and health systems.</p>
+<div style="display: flex; align-items: baseline; gap: 4px;"><span style="font-size: 38px; font-weight: 700; line-height: 48px;">Custom</span></div>
+<div style="margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid {{t.border}}; background: {{t.surface}}; font-size: 14px; line-height: 1.5; color: {{t.muted}};"><span aria-hidden="true" style="flex-shrink: 0; width: 6px; height: 6px; border-radius: 9999px; background: {{t.blueMid}};"></span>Volume pricing on AI calls</div>
+<div aria-hidden="true" style="height: 1px; margin: 28px 0; background: {{t.border}};"></div>
+<ul style="list-style: none; margin: 0 0 36px; padding: 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5;">
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Everything in Pro</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Higher rate limits and usage caps</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Custom integration</li>
+<li style="display: flex; align-items: flex-start; gap: 10px;"><span aria-hidden="true" style="flex-shrink: 0; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: {{t.blueDim}}; color: {{t.blueMid}};"><svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,5 4,7.5 8.5,2.5"></polyline></svg></span>Dedicated support</li>
+</ul>
+<a href="https://notedoctor.ai/contact" style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 9px; border: 1px solid {{t.border}}; background: {{t.surface}}; color: {{t.text}}; font-size: 15px; font-weight: 600; text-decoration: none;">Contact Sales</a>
+</div>
+
+</div>
+<p style="margin: 28px 0 0; font-size: 13px; line-height: 1.5; color: {{t.muted}};">All prices in USD. Free-plan limits reset on the 1st of each month (UTC).</p>
+</div>
+</section>
+
+<section id="faq" style="scroll-margin-top: 88px; padding: 96px 24px;">
+<div style="max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px 80px;">
+<div style="flex: 1 1 280px;">
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: {{t.blueMid}};">FAQ</p>
+<h2 style="margin: 0 0 16px; font-size: clamp(28px, 3.5vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.025em;">Frequently Asked Questions</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.65; color: {{t.muted}};">Plans, privacy and how screening works.</p>
+</div>
+<div style="flex: 2 1 480px; min-width: 0; border-top: 1px solid {{t.border}};">
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open0}}" onClick="{{tog0}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">Is the free plan really free?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev0}}; transform: {{rot0}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open0}}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">Yes. Sign up with your email — no credit card. You get 10 screenings and 100 API and MCP lookups every month, and the count resets on the 1st.</p>
+</sc-if>
+</div>
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open1}}" onClick="{{tog1}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">What counts as a screening?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev1}}; transform: {{rot1}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open1}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">A screening is the first message of a case. Follow-up questions about the same case don't use another screening, up to 20 per case.</p>
+</sc-if>
+</div>
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open2}}" onClick="{{tog2}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">What happens when I reach the limit?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev2}}; transform: {{rot2}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open2}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">New screenings pause until your allowance resets on the 1st of the month. You can upgrade to Pro from your dashboard at any time for unlimited screenings.</p>
+</sc-if>
+</div>
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open3}}" onClick="{{tog3}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">Does patient information leave my browser?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev3}}; transform: {{rot3}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open3}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">Raw note text doesn't. NoteDoctor.AI removes names, dates, record numbers and other identifiers on your device and shows you what it removed before anything is sent. Redaction is rule-based, so check the highlighted text before you confirm.</p>
+</sc-if>
+</div>
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open4}}" onClick="{{tog4}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">Which payers and guidelines are covered?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev4}}; transform: {{rot4}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open4}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">Medicare National and Local Coverage Determinations (NCDs and LCDs), plus commercial payer guidelines. Medicare reports link to the source policy in the CMS Medicare Coverage Database.</p>
+</sc-if>
+</div>
+
+<div style="border-bottom: 1px solid {{t.border}};">
+<button type="button" aria-expanded="{{open5}}" onClick="{{tog5}}" style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.5; color: {{t.text}};">Can I use NoteDoctor.AI from Claude or Cursor?<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: {{chev5}}; transform: {{rot5}}; transition: transform 200ms;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<sc-if value="{{open5}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 0 0 20px; font-size: 14px; line-height: 1.7; color: {{t.muted}};">Yes. Connect the MCP server once and ask coverage questions in Claude Code, Claude Desktop, Cursor or any MCP client. It uses the same monthly allowance as the web app.</p>
+</sc-if>
+</div>
+
+</div>
+</div>
+</section>
+
+<section style="padding: 0 24px 96px;">
+<div style="position: relative; max-width: 1100px; margin: 0 auto; overflow: hidden; border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.08); background: linear-gradient(135deg, #0d1a3a 0%, #0c1020 100%); color: #f0f4ff;">
+<div aria-hidden="true" style="position: absolute; top: -140px; right: -80px; width: 560px; height: 440px; background: radial-gradient(ellipse at 50% 50%, rgba(59, 130, 246, 0.22) 0%, transparent 70%); pointer-events: none;"></div>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px; padding: 56px 48px;">
+<div style="flex: 1 1 420px; max-width: 560px;">
+<p style="margin: 0 0 14px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: #60a5fa;">Get started</p>
+<h2 style="margin: 0 0 12px; font-size: clamp(26px, 3vw, 36px); line-height: 1.15; font-weight: 800; letter-spacing: -0.025em;">Ready to Start Delivering Care Faster?</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.65; color: rgba(240, 244, 255, 0.66);">Create a free account in minutes. No credit card, no commitment — upgrade only when you need more.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px;">
+<a href="https://app.notedoctor.ai/auth/sign-up" style="display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 30px; border-radius: 9px; background: #2563eb; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; box-shadow: 0 0 32px rgba(59, 130, 246, 0.35);">Sign Up Free</a>
+<a href="https://app.notedoctor.ai/auth/login" style="display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 24px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); color: #f0f4ff; font-size: 15px; font-weight: 600; text-decoration: none;">Sign In</a>
+</div>
+</div>
+</div>
+</section>
+
+</main>
+
+<footer style="padding: 28px 24px; border-top: 1px solid {{t.border}};">
+<div style="max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 1.5; color: {{t.muted}};">
+<div style="display: flex; align-items: center; gap: 10px;"><img src="/_blob/179dcfcefb2a1d9e3a72276db5ce8821" alt="" style="display: block; width: 22px; height: 22px;"><span>© 2026 NoteDoctor.AI. All rights reserved.</span></div>
+<nav aria-label="Footer" style="display: flex; flex-wrap: wrap; gap: 4px 24px;">
+<a href="https://app.notedoctor.ai/legal/terms-of-service" style="padding: 8px 0; color: {{t.muted}}; text-decoration: none;">Terms of Service</a>
+<a href="https://app.notedoctor.ai/legal/privacy-policy" style="padding: 8px 0; color: {{t.muted}}; text-decoration: none;">Privacy Policy</a>
+<a href="https://app.notedoctor.ai/api/v1/docs" style="padding: 8px 0; color: {{t.muted}}; text-decoration: none;">API Docs</a>
+<a href="https://notedoctor.ai/contact" style="padding: 8px 0; color: {{t.muted}}; text-decoration: none;">Contact</a>
+</nav>
+</div>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Theme"},"$preview":{"width":1440,"height":6600}}'>
+class Component extends DCLogic {
+  componentDidUpdate(prevProps) {
+    if (prevProps.theme !== this.props.theme && this.state && this.state.mode) {
+      this.setState({ mode: null });
+    }
+  }
+  renderVals() {
+    var LIGHT = {
+      bg: '#f6f8fc', bg2: '#eef2f9', card: '#ffffff',
+      border: 'rgba(15, 23, 42, 0.1)',
+      headerBg: 'rgba(255, 255, 255, 0.92)', headerBorder: 'rgba(15, 23, 42, 0.1)',
+      text: '#0b1220', muted: 'rgba(11, 18, 32, 0.62)', nav: 'rgba(11, 18, 32, 0.78)',
+      blue: '#2563eb', blueMid: '#1d4ed8', blueDim: 'rgba(37, 99, 235, 0.08)', blueBorder: 'rgba(37, 99, 235, 0.22)',
+      glow: 'rgba(37, 99, 235, 0.14)', gradFrom: '#3b82f6', gradTo: '#1d4ed8',
+      surface: 'rgba(15, 23, 42, 0.03)', dot: 'rgba(37, 99, 235, 0.09)',
+      ok: '#15803d', okDim: 'rgba(21, 128, 61, 0.1)', okBorder: 'rgba(21, 128, 61, 0.28)',
+      featuredBg: 'linear-gradient(145deg, #eaf1ff 0%, #ffffff 100%)',
+      btnGlow: '0 0 28px rgba(37, 99, 235, 0.28)',
+      panelShadow: '0 30px 80px -30px rgba(15, 23, 42, 0.45)',
+      signInBg: '#0b1220', signInFg: '#ffffff',
+      segBg: 'rgba(15, 23, 42, 0.03)', segOn: '#ffffff', segShadow: '0 1px 2px rgba(15, 23, 42, 0.14)'
+    };
+    var DARK = {
+      bg: '#0c0f1a', bg2: '#0f1522', card: '#131929',
+      border: 'rgba(255, 255, 255, 0.07)',
+      headerBg: '#050508', headerBorder: 'rgba(255, 255, 255, 0.1)',
+      text: '#f0f4ff', muted: 'rgba(240, 244, 255, 0.5)', nav: 'rgba(255, 255, 255, 0.8)',
+      blue: '#2563eb', blueMid: '#60a5fa', blueDim: 'rgba(59, 130, 246, 0.12)', blueBorder: 'rgba(59, 130, 246, 0.2)',
+      glow: 'rgba(59, 130, 246, 0.18)', gradFrom: '#60a5fa', gradTo: '#3b82f6',
+      surface: 'rgba(255, 255, 255, 0.04)', dot: 'rgba(59, 130, 246, 0.1)',
+      ok: '#4ade80', okDim: 'rgba(74, 222, 128, 0.15)', okBorder: 'rgba(74, 222, 128, 0.3)',
+      featuredBg: 'linear-gradient(145deg, #131d35 0%, #0f1522 100%)',
+      btnGlow: '0 0 32px rgba(59, 130, 246, 0.35)',
+      panelShadow: '0 30px 80px -30px rgba(0, 0, 0, 0.8)',
+      signInBg: '#ffffff', signInFg: '#0f172a',
+      segBg: 'rgba(255, 255, 255, 0.04)', segOn: 'rgba(255, 255, 255, 0.1)', segShadow: 'none'
+    };
+    var self = this;
+    var st = this.state || {};
+    var mode = st.mode || this.props.theme || 'light';
+    var resolved = mode === 'dark' ? 'dark' : 'light';
+    if (mode === 'system') {
+      resolved = 'light';
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+      } catch (e) {}
+    }
+    var t = resolved === 'dark' ? DARK : LIGHT;
+    var open = st.open === undefined ? 0 : st.open;
+    function seg(on) {
+      return { bg: on ? t.segOn : 'transparent', fg: on ? t.text : t.muted, shadow: on ? t.segShadow : 'none' };
+    }
+    var vals = {
+      t: t,
+      selLight: mode === 'light',
+      selDark: mode === 'dark',
+      selSystem: mode === 'system',
+      segL: seg(mode === 'light'),
+      segD: seg(mode === 'dark'),
+      segS: seg(mode === 'system'),
+      setLight: function () { self.setState({ mode: 'light' }); },
+      setDark: function () { self.setState({ mode: 'dark' }); },
+      setSystem: function () { self.setState({ mode: 'system' }); }
+    };
+    [0, 1, 2, 3, 4, 5].forEach(function (i) {
+      var isOpen = open === i;
+      vals['open' + i] = isOpen;
+      vals['rot' + i] = isOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+      vals['chev' + i] = isOpen ? t.blueMid : t.muted;
+      vals['tog' + i] = function () {
+        var cur = (self.state || {}).open;
+        if (cur === undefined) cur = 0;
+        self.setState({ open: cur === i ? -1 : i });
+      };
+    });
+    return vals;
+  }
+}
+</script>
+</body>
+</html>

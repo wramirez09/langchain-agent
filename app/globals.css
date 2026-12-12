@@ -192,17 +192,104 @@ body {
   background-image: linear-gradient(160deg, #131d35 0%, #0f1522 100%);
 }
 
-/* Landing hero. Theme A keeps its original blue sweep. Theme B paints
-   nothing of its own: the marketing hero (home/Hero.tsx) sits on the bare
-   page ground — #0c0f1a with the blue ellipse and dot grid — and the shell's
-   `.app-ground` already paints exactly that, so the hero lets it show
-   through. A second glow here would double the ellipse. */
-.landing-hero {
-  background: linear-gradient(160deg, #4aa8e0 0%, #2f86d5 55%, #2570c4 100%);
+/* ── Public landing page (components/landing) ─────────────────────────
+   Scoped to `.nd-landing` and deliberately NOT mapped onto the shadcn
+   tokens: the app's light --primary is the logo blue, while the landing
+   page's light theme is the marketing site's "Classic" palette and its dark
+   theme is "Midnight". Two departures from the raw brand tokens, both for
+   contrast: button fills are #2563eb in both themes (white on it is 5.2:1;
+   #3b82f6 is 3.7:1), and light-mode accent text is #1d4ed8.
+   The report, note, terminal and closing-CTA panels are always dark and
+   use literal colours in their components, not these variables. */
+.nd-landing {
+  --nd-bg: #f6f8fc;
+  --nd-bg2: #eef2f9;
+  --nd-card: #ffffff;
+  --nd-border: rgba(15, 23, 42, 0.1);
+  --nd-header-bg: rgba(255, 255, 255, 0.92);
+  --nd-header-border: rgba(15, 23, 42, 0.1);
+  --nd-text: #0b1220;
+  --nd-muted: rgba(11, 18, 32, 0.62);
+  --nd-nav: rgba(11, 18, 32, 0.78);
+  --nd-blue: #2563eb;
+  --nd-blue-mid: #1d4ed8;
+  --nd-blue-dim: rgba(37, 99, 235, 0.08);
+  --nd-blue-border: rgba(37, 99, 235, 0.22);
+  --nd-glow: rgba(37, 99, 235, 0.14);
+  --nd-grad-from: #3b82f6;
+  --nd-grad-to: #1d4ed8;
+  --nd-surface: rgba(15, 23, 42, 0.03);
+  --nd-dot: rgba(37, 99, 235, 0.09);
+  --nd-ok: #15803d;
+  --nd-ok-dim: rgba(21, 128, 61, 0.1);
+  --nd-ok-border: rgba(21, 128, 61, 0.28);
+  --nd-featured-bg: linear-gradient(145deg, #eaf1ff 0%, #ffffff 100%);
+  --nd-btn-glow: 0 0 28px rgba(37, 99, 235, 0.28);
+  --nd-panel-shadow: 0 30px 80px -30px rgba(15, 23, 42, 0.45);
+  --nd-signin-bg: #0b1220;
+  --nd-signin-fg: #ffffff;
+
+  color: var(--nd-text);
+  background-color: var(--nd-bg);
+  background-image: radial-gradient(circle, var(--nd-dot) 1px, transparent 1px);
+  background-size: 36px 36px;
+  /* The page is its own scroll container; `local` scrolls the dot grid
+     with the content instead of pinning it to the viewport. */
+  background-attachment: local;
+  font-family: var(--font-inter), system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.dark .landing-hero {
-  background: transparent;
+.dark .nd-landing {
+  --nd-bg: #0c0f1a;
+  --nd-bg2: #0f1522;
+  --nd-card: #131929;
+  --nd-border: rgba(255, 255, 255, 0.07);
+  --nd-header-bg: #050508;
+  --nd-header-border: rgba(255, 255, 255, 0.1);
+  --nd-text: #f0f4ff;
+  --nd-muted: rgba(240, 244, 255, 0.5);
+  --nd-nav: rgba(255, 255, 255, 0.8);
+  --nd-blue: #2563eb;
+  --nd-blue-mid: #60a5fa;
+  --nd-blue-dim: rgba(59, 130, 246, 0.12);
+  --nd-blue-border: rgba(59, 130, 246, 0.2);
+  --nd-glow: rgba(59, 130, 246, 0.18);
+  --nd-grad-from: #60a5fa;
+  --nd-grad-to: #3b82f6;
+  --nd-surface: rgba(255, 255, 255, 0.04);
+  --nd-dot: rgba(59, 130, 246, 0.1);
+  --nd-ok: #4ade80;
+  --nd-ok-dim: rgba(74, 222, 128, 0.15);
+  --nd-ok-border: rgba(74, 222, 128, 0.3);
+  --nd-featured-bg: linear-gradient(145deg, #131d35 0%, #0f1522 100%);
+  --nd-btn-glow: 0 0 32px rgba(59, 130, 246, 0.35);
+  --nd-panel-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  --nd-signin-bg: #ffffff;
+  --nd-signin-fg: #0f172a;
+}
+
+/* Blue gradient clause in the H1 and the Developers heading. */
+.nd-grad-text {
+  background: linear-gradient(
+    135deg,
+    var(--nd-grad-from) 0%,
+    var(--nd-grad-to) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Uppercase eyebrow label above section headings. */
+.nd-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 /* ── Theme B atmosphere ───────────────────────────────────────────────

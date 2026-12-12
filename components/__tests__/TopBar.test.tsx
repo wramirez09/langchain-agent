@@ -31,7 +31,7 @@ jest.mock('@/lib/billing/openBillingPortal', () => ({
   openBillingPortal: () => mockOpenBillingPortal(),
 }))
 
-let mockPathname = '/'
+let mockPathname = '/auth/login'
 jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }))
 jest.mock('next-themes', () => ({
   useTheme: () => ({ theme: 'dark', setTheme: jest.fn() }),
@@ -48,6 +48,7 @@ import TopBar from '../TopBar'
 
 describe('TopBar', () => {
   beforeEach(() => {
+    mockPathname = '/auth/login'
     mockGetSession.mockReset()
     mockFromSelectEqSingle.mockReset()
     mockToggleIsOpen.mockReset()
@@ -109,7 +110,14 @@ describe('TopBar', () => {
     expect(mockOpenBillingPortal).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['/', '/auth/login', '/legal/terms-of-service', '/agents/api-keys'])(
+  it('renders nothing on the landing page, which has its own header', () => {
+    mockPathname = '/'
+    mockGetSession.mockResolvedValue({ data: { session: null } })
+    const { container } = render(<TopBar />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it.each(['/auth/login', '/legal/terms-of-service', '/agents/api-keys'])(
     'shows the theme selector on %s (no side nav there)',
     async (path) => {
       mockPathname = path

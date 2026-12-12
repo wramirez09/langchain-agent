@@ -1,7 +1,46 @@
-import Link from "next/link";
-import { CircleCheck, Shield, Users } from "lucide-react";
-import { createClient } from "@/utils/server";
 import { redirect } from "next/navigation";
+import { createClient } from "@/utils/server";
+import { followupLimit, freeLimit } from "@/lib/billing/freeLimits";
+import { ClosingCta } from "@/components/landing/ClosingCta";
+import { Developers } from "@/components/landing/Developers";
+import { Faq, type FaqItem } from "@/components/landing/Faq";
+import { Features } from "@/components/landing/Features";
+import { Hero } from "@/components/landing/Hero";
+import { HowItWorks } from "@/components/landing/HowItWorks";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { LandingHeader } from "@/components/landing/LandingHeader";
+import { Pricing } from "@/components/landing/Pricing";
+import { Problem } from "@/components/landing/Problem";
+import { plural, type FreeLimits } from "@/components/landing/shared";
+
+function faqItems({ screenings, lookups, followups }: FreeLimits): FaqItem[] {
+  return [
+    {
+      q: "Is the free plan really free?",
+      a: `Yes. Sign up with your email — no credit card. You get ${plural(screenings, "screening")} and ${plural(lookups, "API and MCP lookup")} every month, and the count resets on the 1st.`,
+    },
+    {
+      q: "What counts as a screening?",
+      a: `A screening is the first message of a case. Follow-up questions about the same case don't use another screening, up to ${followups} per case.`,
+    },
+    {
+      q: "What happens when I reach the limit?",
+      a: "New screenings pause until your allowance resets on the 1st of the month. You can upgrade to Pro from your dashboard at any time for unlimited screenings.",
+    },
+    {
+      q: "Does patient information leave my browser?",
+      a: "Raw note text doesn't. NoteDoctor.AI removes names, dates, record numbers and other identifiers on your device and shows you what it removed before anything is sent. Redaction is rule-based, so check the highlighted text before you confirm.",
+    },
+    {
+      q: "Which payers and guidelines are covered?",
+      a: "Medicare National and Local Coverage Determinations (NCDs and LCDs), plus commercial payer guidelines. Medicare reports link to the source policy in the CMS Medicare Coverage Database.",
+    },
+    {
+      q: "Can I use NoteDoctor.AI from Claude or Cursor?",
+      a: "Yes. Connect the MCP server once and ask coverage questions in Claude Code, Claude Desktop, Cursor or any MCP client. It uses the same monthly allowance as the web app.",
+    },
+  ];
+}
 
 export default async function Home({
   searchParams,
@@ -22,67 +61,31 @@ export default async function Home({
   } = await supabase.auth.getSession();
   if (session) redirect("/agents");
 
+  // Read per request from the env (FREE_SCREENINGS_PER_MONTH, …), so the page
+  // always shows the caps the quota gate actually enforces.
+  const limits: FreeLimits = {
+    screenings: freeLimit("screening"),
+    lookups: freeLimit("lookup"),
+    followups: followupLimit(),
+  };
+
+  // The root layout pins the body to 100dvh and wraps pages in an
+  // overflow-hidden box, so the landing page is its own scroll container;
+  // the sticky header lives inside it. TopBar and Footer skip `/`.
   return (
-    <div className="landing-hero h-full flex items-center justify-center text-center px-6 py-16">
-      <div className="max-w-[640px]">
-        <p
-          className="text-[22px] md:text-[28px] font-bold text-white dark:text-foreground tracking-[-0.01em] mb-1.5"
-          style={{ fontFamily: "var(--font-outfit), sans-serif" }}
-        >
-          Welcome to
-        </p>
-        <h1
-          className="text-[44px] md:text-[64px] font-extrabold tracking-[-0.03em] leading-none text-white dark:text-foreground mb-[22px]"
-          style={{ fontFamily: "var(--font-outfit), sans-serif" }}
-        >
-          Note
-          <span className="text-[#bfe2f7] dark:text-accent-foreground">
-            Doctor
-          </span>
-          <span className="text-[#d7eefb] dark:text-accent-foreground">Ai</span>
-        </h1>
-        <p
-          className="text-[17px] md:text-[19px] leading-relaxed text-white/90 dark:text-muted-foreground max-w-[560px] mx-auto mb-9"
-          style={{ fontFamily: "var(--font-inter), sans-serif" }}
-        >
-          <span className="text-[#d7eefb] dark:text-accent-foreground font-semibold">
-            Authorization readiness
-          </span>{" "}
-          screening that saves time, reduces errors, and ensures compliance.
-        </p>
-
-        <div className="flex flex-col sm:flex-row gap-3.5 justify-center">
-          <Link
-            href="/auth/sign-up"
-            className="h-12 px-[30px] inline-flex items-center justify-center rounded-lg text-[15.5px] font-bold bg-white text-[#238dd2] border border-white hover:bg-[#eaf4fc] hover:border-[#eaf4fc] dark:bg-primary dark:text-primary-foreground dark:border-primary dark:shadow-[0_0_32px_rgba(59,130,246,0.35)] dark:hover:bg-primary dark:hover:border-primary dark:hover:-translate-y-0.5 transition-colors dark:transition-all"
-          >
-            Sign Up
-          </Link>
-          <Link
-            href="/auth/login"
-            className="h-12 px-[30px] inline-flex items-center justify-center rounded-lg text-[15.5px] font-bold bg-transparent text-white border-[1.5px] border-white/70 hover:bg-white/10 hover:border-white dark:text-foreground dark:border dark:border-border dark:hover:bg-white/5 dark:hover:border-border transition-colors"
-          >
-            Sign In
-          </Link>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-x-[22px] gap-y-2.5 mt-10">
-          <span className="inline-flex items-center gap-1.5 text-sm text-white/90 dark:text-muted-foreground">
-            <CircleCheck size={16} strokeWidth={2} />
-            HIPAA Compliant
-          </span>
-          <span className="w-1 h-1 rounded-full bg-white/50 dark:bg-faint" />
-          <span className="inline-flex items-center gap-1.5 text-sm text-white/90 dark:text-muted-foreground">
-            <Shield size={16} strokeWidth={2} />
-            Secure
-          </span>
-          <span className="w-1 h-1 rounded-full bg-white/50 dark:bg-faint" />
-          <span className="inline-flex items-center gap-1.5 text-sm text-white/90 dark:text-muted-foreground">
-            <Users size={16} strokeWidth={2} />
-            Trusted by Healthcare Professionals
-          </span>
-        </div>
-      </div>
+    <div className="nd-landing h-full overflow-y-auto overflow-x-hidden motion-safe:scroll-smooth">
+      <LandingHeader />
+      <main>
+        <Hero screenings={limits.screenings} />
+        <Problem />
+        <HowItWorks />
+        <Features />
+        <Developers />
+        <Pricing limits={limits} />
+        <Faq items={faqItems(limits)} />
+        <ClosingCta />
+      </main>
+      <LandingFooter />
     </div>
   );
 }
