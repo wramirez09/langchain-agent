@@ -57,7 +57,7 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
    - Instead, add scoped variables to `app/globals.css` (table below) and use them through Tailwind arbitrary values such as `bg-[var(--nd-bg)]`, or a few small classes.
    - The report panel, the note panel, the terminal and the closing CTA panel **stay dark in both themes**, the same as notedoctor.ai's `.midnight` panels.
 5. **Free-plan numbers come from code, not literals.** The page shows the monthly screening count, the lookup count and the follow-up cap per case.
-   - They are `freeLimit('screening')` (default 10, `FREE_SCREENINGS_PER_MONTH`), `freeLimit('lookup')` (default 100, `FREE_LOOKUPS_PER_MONTH`) and `followupLimit()` (default 20, `FREE_FOLLOWUPS_PER_SCREENING`), all in `lib/billing/entitlement.ts`.
+   - They are `freeLimit('screening')` (default 10, `FREE_SCREENINGS_PER_MONTH`), `freeLimit('lookup')` (default 10, `FREE_LOOKUPS_PER_MONTH`) and `followupLimit()` (default 20, `FREE_FOLLOWUPS_PER_SCREENING`), all in `lib/billing/entitlement.ts`.
    - That module imports `lib/supabaseAdmin`, which **throws at import** without `SUPABASE_SERVICE_ROLE_KEY`. Move the three pure functions into e.g. `lib/billing/freeLimits.ts` and re-export them from `entitlement.ts`, so nothing else changes.
    - Read them in `app/page.tsx` (a server component) and pass them down as props. Add a jest test for `freeLimits.ts`, since `lib/**` sits under the 80% coverage gate.
 6. **Links.** Use `next/link` with relative paths. The mockup uses absolute URLs only because it's a mockup.

@@ -153,9 +153,9 @@ describe("getEntitlement", () => {
 });
 
 describe("freeLimit", () => {
-  it("defaults to 10 screenings / 100 lookups", () => {
+  it("defaults to 10 screenings / 10 lookups", () => {
     expect(freeLimit("screening")).toBe(10);
-    expect(freeLimit("lookup")).toBe(100);
+    expect(freeLimit("lookup")).toBe(10);
   });
 
   it("reads the env override", () => {
@@ -273,7 +273,7 @@ describe("describeEntitlement", () => {
       plan: "free",
       quotas: {
         screening: { used: 4, limit: 10 },
-        lookup: { used: 4, limit: 100 },
+        lookup: { used: 4, limit: 10 },
       },
       resetsAt: "2027-01-01T00:00:00.000Z",
     });

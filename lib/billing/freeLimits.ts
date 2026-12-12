@@ -11,7 +11,7 @@ export type QuotaKind = "screening" | "lookup";
 
 const DEFAULT_LIMITS: Record<QuotaKind, number> = {
   screening: 10,
-  lookup: 100,
+  lookup: 10,
 };
 const LIMIT_ENV: Record<QuotaKind, string> = {
   screening: "FREE_SCREENINGS_PER_MONTH",

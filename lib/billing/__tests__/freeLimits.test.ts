@@ -26,9 +26,9 @@ afterEach(() => {
 });
 
 describe("freeLimit", () => {
-  it("defaults to 10 screenings and 100 lookups", () => {
+  it("defaults to 10 screenings and 10 lookups", () => {
     expect(freeLimit("screening")).toBe(10);
-    expect(freeLimit("lookup")).toBe(100);
+    expect(freeLimit("lookup")).toBe(10);
   });
 
   it("reads each kind from its own env var", () => {
