@@ -114,7 +114,7 @@ export function ReportPreview() {
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <span className={codeTag}>CPT 72148</span>
                 <span className={codeTag}>ICD-10 M54.16</span>
-                <span className={plainTag}>Commercial PPO</span>
+                <span className={plainTag}>Commercial</span>
                 <span className={plainTag}>Texas</span>
               </div>
             </div>
@@ -157,10 +157,7 @@ export function ReportPreview() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(255,255,255,0.07)] bg-[rgba(255,255,255,0.02)] px-6 py-3.5 sm:px-[30px]">
-          <span className="text-[12.5px] text-[rgba(240,244,255,0.6)]">
-            4 identifiers removed before screening
-          </span>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[rgba(255,255,255,0.07)] bg-[rgba(255,255,255,0.02)] px-6 py-3.5 sm:px-[30px]">
           <div className="flex flex-wrap gap-2">
             <span className={actionChip}>
               <MessageCircle size={14} strokeWidth={1.8} aria-hidden="true" />

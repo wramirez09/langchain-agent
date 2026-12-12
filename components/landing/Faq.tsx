@@ -16,7 +16,10 @@ export function Faq({ items }: { items: FaqItem[] }) {
   const baseId = useId();
 
   return (
-    <section id="faq" className="scroll-mt-[88px] px-6 py-24">
+    <section
+      id="faq"
+      className="scroll-mt-[88px] bg-[var(--nd-bg2)] px-6 py-24"
+    >
       <div className="mx-auto flex max-w-[1100px] flex-wrap items-start gap-x-20 gap-y-12">
         <div className="min-w-0 flex-[1_1_280px]">
           <Eyebrow>FAQ</Eyebrow>

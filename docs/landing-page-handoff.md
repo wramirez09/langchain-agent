@@ -1,47 +1,98 @@
-# NoteDoctor.AI landing page: build brief for Claude Code
+# NoteDoctor.AI landing and sign-up pages: build brief for Claude Code
 
-Replace the app's home page (`app/page.tsx`, the "Welcome to NoteDoctorAi" screen) with the approved landing page, in light and dark themes.
+Replace the app's home page (`app/page.tsx`) with the approved landing page, and redesign `/auth/sign-up` as one sign-up / subscribe page. Both come in light and dark themes. Both designs were approved on Dec 12.
+
+## Changes since the first build (Dec 12)
+
+The page is already built on `feat/free-tier` (`components/landing/*`). Bring it in line with the updated design:
+
+1. **Remove all PHI and redaction copy.**
+   - `Hero.tsx`: drop the "PHI redacted in your browser" trust item.
+   - `HowItWorks.tsx`: drop the "Identifiers stay on your device" step, so there are three steps (01–03).
+   - Replace `NotePreview` with `RequestPreview`: a static copy of the app's real Request Details card (`components/prior-auth/PriorAuthFormPanel.tsx`), filled in for the sample case. Guidelines "Commercial"; State greyed out with "State selection not required for Commercial guidelines"; Pre-Auth Request "MRI lumbar spine"; CPT/HCPCS "72148"; Diagnosis "Low back pain radiating to the left leg for 8 weeks"; "Patient(s) Medical History" and "Relevant Medical History" collapsed; "Generate Authorization" and "Cancel" buttons. Use the field icons and colours from `components/prior-auth/fieldIcons.ts` and the app's own card, border and input colours, so the card follows light and dark the way the app does. Delete `NotePreview.tsx`.
+   - `ReportPreview.tsx`: remove "4 identifiers removed before screening" and right-align the two footer buttons.
+   - `app/page.tsx`: remove the "Does patient information leave my browser?" FAQ item.
+2. **Remove the API & MCP section.** Delete `Developers.tsx` and its use in `app/page.tsx`, and drop the "Developers" link from `LandingHeader`'s nav. Keep the footer's "API Docs" link, the API and MCP lines in the pricing cards, and the FAQ item about Claude and Cursor.
+3. **No pill eyebrows.** In `Hero.tsx`, show the eyebrow as plain uppercase text with its glowing dot: no border, background, padding or rounded container. Nothing else uses `Pill` after step 2, so remove it from `shared.tsx`.
+4. **Section backgrounds.** Without Developers, Features and Pricing would both sit on `--nd-bg2` and run together. Put `Pricing` on the base background and `Faq` on `--nd-bg2`.
+5. **Copy edits made on the canvas.**
+   - How It Works step 01: "Use the easy-to-use interface or just chat. Attach a clinical note as a PDF or text file, or enter the CPT/HCPCS and ICD-10 codes, payer and state."
+   - Step 02 ends "…and checks your pre-auth request against them."
+   - The hero's sample report shows the payer as "Commercial", not "Commercial PPO".
+6. **Match the markup.** `docs/landing-page-design.dc.html` has the updated design for all of the above.
+
+Then build the sign-up page (next section), run `yarn test`, `yarn typecheck` and `yarn lint`, and push to `feat/free-tier`.
+
+## Sign-up / subscribe page (`/auth/sign-up`)
+
+New design, approved Dec 12: `docs/signup-page-design.dc.html` (canvas artboards "Sign up — Light (Free selected)" and "Sign up — Dark (Pro selected)"). Its `theme`, `plan` and `agreed` props only set up the preview.
+
+One page replaces today's two steps (`/auth/sign-up`, then `/auth/accept-terms`). People pick a plan, enter their name and email and accept the three agreements here, then go straight to the email link (Free) or Stripe Checkout (Pro).
+
+**Layout**
+- Header: logo + "NoteDoctor.AI" linking to `/`, the theme toggle, "Already have an account?" and Sign In. Hide `TopBar` and `Footer` on this route, as on `/`.
+- Heading: eyebrow "Get started", H1 "Create Your Account", then "Start free with no credit card, or subscribe to Pro for unlimited screening. You can switch plans anytime."
+- Two columns that stack on a phone: the form card, and a plan summary panel that stays dark in both themes.
+- Footer: copyright, Terms of Service, Privacy Policy, Contact.
+
+**Form**
+1. "Choose a plan": two radio cards in a fieldset.
+   - Free: $0 / month, a "No credit card" badge, "{freeLimit('screening')} screenings a month". Selected by default.
+   - Pro: $25 / month, an "Unlimited" badge, "+ $0.02 per AI screening call".
+   - `?plan=paid` preselects Pro. Point the landing page's "Choose Pro" button at `/auth/sign-up?plan=paid`.
+2. Display name (placeholder "Jane Smith") and Work email ("you@yourpractice.com").
+3. Agreements: Terms of Service, Privacy Policy and AI Subscription Agreement, with the descriptions `TermsAcceptanceForm` uses. Each row opens the existing `LegalDocumentModal`, accepted at its bottom as today, and shows "Review →" or "✓ Accepted". "N of 3 accepted" sits above the list.
+4. Submit: "Create Free Account" (Free) or "Continue to Checkout" (Pro). It stays disabled until there is a name, a valid email and all three agreements. The line under it says what is missing ("Accept all three agreements to continue.") or what happens next; the Pro line keeps today's authorization wording. Exact copy is in the design file.
+
+**Behaviour**
+- Free: `POST /api/auth/free-signup` with `{ email, name, termsAccepted: true }`, then swap the form for the "Check Your Email" state:
+  - the address it was sent to;
+  - "Open the link in this browser. It won't work on another device or browser." The PKCE verifier cookie exists only in this browser.
+  - "Use a different email", back to the form;
+  - the spam-folder hint.
+  - Show the endpoint's 400 and 429 messages under the button.
+- Pro: `POST /api/stripe/create-checkout-session` with `{ email, name }` and redirect to its `url`, as `/auth/accept-terms` does now.
+- `/api/accept-terms` stores nothing: acceptance is saved by `free-signup` (user metadata, written to `profiles` by `complete-signup`) and by the checkout session's metadata. Drop that call.
+- Keep old `/auth/accept-terms` links working, or redirect them to `/auth/sign-up` with the same `email`, `name` and `plan`.
+
+**Summary panel** (updates with the plan): "Your plan" with the name and price, four included items, and "What happens next" in three steps.
+- Free: verify your email (open the link in this browser), set your password, screen your first request.
+- Pro: pay on Stripe, set your password, screen your first request.
+- Read the Free numbers from `freeLimits.ts`. The design shows the defaults: 10 screenings and 10 API and MCP lookups a month.
+
+**Styling**: the same `--nd-*` variables as the landing page, plus input and unselected plan-card borders that reach 3:1 against the card: `rgba(15,23,42,0.46)` light, `rgba(255,255,255,0.34)` dark. The selected plan card gets a `#2563eb` border, a 3px ring of `rgba(37,99,235,0.14)` (light) or `rgba(59,130,246,0.18)` (dark), and a light blue fill. No PHI or HIPAA wording on this page.
+
+**Tests**: update `components/__tests__/sign-up-form.test.tsx`, `components/ui/__tests__/SubscribeButton.test.tsx` and `components/__tests__/TermsAcceptanceForm.test.tsx` to the new flow, or remove the ones whose components go away.
 
 ## Source of truth
 
-- **Design canvas (approved):** https://claude.ai/code/artifact/ed62295d-2aac-4667-88bd-66d1c5f67b21. It has two artboards: "Landing page — Light" and "Landing page — Dark". Both render the same file; the dark one passes `theme="dark"`.
-- **`landing-page-design.dc.html`** (attached) is that file. It holds the exact markup, copy and inline styles. `{{t.*}}` values come from the `LIGHT` and `DARK` objects in the `<script>` at the bottom. Copy the values exactly; don't round spacing or type sizes.
+- **Design canvas (approved):** https://claude.ai/code/artifact/ed62295d-2aac-4667-88bd-66d1c5f67b21. Its landing artboards are "Landing page — Light" and "Landing page — Dark"; its sign-up artboards are "Sign up — Light (Free selected)" and "Sign up — Dark (Pro selected)". Each pair renders one file; the dark one passes `theme="dark"`.
+- **`docs/landing-page-design.dc.html`** and **`docs/signup-page-design.dc.html`** are those files. It holds the exact markup, copy and inline styles. `{{t.*}}` values come from the `LIGHT` and `DARK` objects in the `<script>` at the bottom. Copy the values exactly; don't round spacing or type sizes.
 - **Design system:** NoteDoctor.AI, from `wramirez09/note-doctor-marketing`. Light is the site's "Classic" theme and dark is its "Midnight" theme (`src/styles/index.css`). Inter, weights 400–800.
 
-## Branch and worktree
+## Branch
 
-Base the work on `feat/free-tier`, because the free sign-up flow the page sells is on that branch (`/api/auth/free-signup`, the free option in `sign-up-form.tsx`).
+The first build landed directly on `feat/free-tier` (`app/page.tsx`, `components/landing/`, `lib/billing/freeLimits.ts`). Make the changes above on that branch. This brief and `landing-page-design.dc.html` sit untracked in `langchain-agent-free/docs/`.
 
-Do it in a **separate worktree**. Switching branches inside `~/repos/langchain-agent-free` would disturb the free-tier work that's checked out there:
+## Landing page order
 
-```
-git worktree add ../langchain-agent-landing -b feat/landing-page feat/free-tier
-```
-
-This brief and `landing-page-design.dc.html` were dropped, untracked, into `langchain-agent-free/docs/`. Copy them into the new worktree's `docs/` if you want them committed with the branch, and delete them from `langchain-agent-free`.
-
-Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
-
-## Page order
-
-1. **Header** (sticky): logo + "NoteDoctor.AI", anchor nav (How It Works, Features, Pricing, Developers, FAQ), theme toggle, Sign In, Sign Up Free.
+1. **Header** (sticky): logo + "NoteDoctor.AI", anchor nav (How It Works, Features, Pricing, FAQ), theme toggle, Sign In, Sign Up Free.
 2. **Hero:**
-   - Eyebrow pill: "Free plan · No credit card required".
+   - Eyebrow, plain text with a glowing dot (no pill): "Free plan · No credit card required".
    - H1: "Catch What's Missing / Before the Payer Does." (second clause in the blue gradient).
    - Lead paragraph, then Sign Up Free and "See how it works →".
-   - Trust row: free screenings per month, no credit card, PHI redacted in your browser.
+   - Trust row: free screenings per month, no credit card.
    - **Sample readiness report** panel: a lumbar MRI case, labelled "Sample".
 3. **The Problem** (bg2): three stat cards (53M / 81% / 13 hrs) with the KFF and AMA source line.
-4. **How It Works** (`#how`): four numbered steps, plus the redacted-note panel.
+4. **How It Works** (`#how`): three numbered steps, plus a copy of the app's Request Details card.
 5. **Features** (bg2, `#features`): six cards in a 1px-gap grid.
-6. **Developers** (`#developers`): API & MCP copy, client chips, and the `claude mcp add` terminal panel. This is the same snippet as notedoctor.ai.
-7. **Pricing** (bg2, `#pricing`):
+6. **Pricing** (`#pricing`, base background):
    - Free is the featured card, with a "No credit card" badge.
    - Pro is $25/mo + $0.02 per AI screening call.
    - Enterprise is Custom.
-8. **FAQ** (`#faq`): six items, an accordion with the first item open.
-9. **Closing CTA panel**: "Ready to Start Delivering Care Faster?" with Sign Up Free and Sign In.
-10. **Footer**: copyright, Terms of Service, Privacy Policy, API Docs, Contact.
+7. **FAQ** (bg2, `#faq`): five items, an accordion with the first item open.
+8. **Closing CTA panel**: "Ready to Start Delivering Care Faster?" with Sign Up Free and Sign In.
+9. **Footer**: copyright, Terms of Service, Privacy Policy, API Docs, Contact.
 
 ## Constraints from this codebase
 
@@ -55,7 +106,7 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
 4. **Theme.** next-themes puts `.dark` on `<html>`.
    - Don't map the page onto the app's shadcn tokens. The app's light `--primary` is the logo blue (~#238ed3), while the landing page's light theme is the marketing Classic palette.
    - Instead, add scoped variables to `app/globals.css` (table below) and use them through Tailwind arbitrary values such as `bg-[var(--nd-bg)]`, or a few small classes.
-   - The report panel, the note panel, the terminal and the closing CTA panel **stay dark in both themes**, the same as notedoctor.ai's `.midnight` panels.
+   - The report panel and the closing CTA panel **stay dark in both themes**, the same as notedoctor.ai's `.midnight` panels. The Request Details card follows the theme with the app's own colours, as it does in the app.
 5. **Free-plan numbers come from code, not literals.** The page shows the monthly screening count, the lookup count and the follow-up cap per case.
    - They are `freeLimit('screening')` (default 10, `FREE_SCREENINGS_PER_MONTH`), `freeLimit('lookup')` (default 10, `FREE_LOOKUPS_PER_MONTH`) and `followupLimit()` (default 20, `FREE_FOLLOWUPS_PER_SCREENING`), all in `lib/billing/entitlement.ts`.
    - That module imports `lib/supabaseAdmin`, which **throws at import** without `SUPABASE_SERVICE_ROLE_KEY`. Move the three pure functions into e.g. `lib/billing/freeLimits.ts` and re-export them from `entitlement.ts`, so nothing else changes.
@@ -67,10 +118,9 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
    - Terms → `/legal/terms-of-service`
    - Privacy → `/legal/privacy-policy`
    - Contact and Contact Sales → `https://notedoctor.ai/contact`
-   - MCP guide → `https://notedoctor.ai/developers/mcp`
 7. **Logo.** Use the round circuit mark that `TopBar` already imports, or `nd_logo.svg` from the marketing repo. The wordmark is "NoteDoctor.AI".
 8. **Structure.**
-   - Put the sections in `components/landing/`: `LandingHeader`, `Hero`, `ReportPreview`, `Problem`, `HowItWorks`, `NotePreview`, `Features`, `Developers`, `Pricing`, `Faq`, `ClosingCta`, `LandingFooter`.
+   - Put the sections in `components/landing/`: `LandingHeader`, `Hero`, `ReportPreview`, `Problem`, `HowItWorks`, `RequestPreview`, `Features`, `Pricing`, `Faq`, `ClosingCta`, `LandingFooter`.
    - Everything is a server component except the header (theme toggle) and the FAQ (accordion state, `aria-expanded`).
    - Icons: lucide-react equivalents at stroke 1.8 are fine (Layers, ClipboardCheck, TriangleAlert, Hash, MessageCircle, FileDown, ChevronDown, Check).
 9. **Responsive.**
@@ -82,7 +132,7 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
     - Primary button fill is `#2563eb` in **both** themes. White on it is 5.2:1; the brand's `#3b82f6` gives only 3.7:1.
     - In light mode, small accent text (eyebrows, pill text, step numbers) is `#1d4ed8`.
     - Never use the brand's `faint` token for text.
-    - The FAQ uses real `<button>`s with `aria-expanded`. The decorative report and note panels are `<figure>`s with an `aria-label`.
+    - The FAQ uses real `<button>`s with `aria-expanded`. The decorative report and request panels are `<figure>`s with an `aria-label`.
 
 ### Theme variables
 
@@ -120,14 +170,14 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
 
 ## Copy decisions to keep
 
-- **No "HIPAA Compliant" badge.** The current home page shows one, but `CLAUDE.md` and `documents/privacy-policy.md` both say the product is not a Business Associate. The design uses "PHI redacted in your browser" instead, which `lib/phi` backs up. Don't bring the badge back unless counsel signs off. The layout's JSON-LD FAQ also says "designed for HIPAA compliance", so review that separately.
+- **No HIPAA or PHI claims.** Don't add a "HIPAA Compliant" badge, "PHI redacted" wording or any other claim about how patient data is handled unless counsel signs off. `CLAUDE.md` and `documents/privacy-policy.md` both say the product is not a Business Associate. The layout's JSON-LD FAQ also says "designed for HIPAA compliance", so review that separately.
 - **Stats are current and sourced:**
   - KFF, 2024 Medicare Advantage data: nearly 53M requests; 11.5% of denials appealed; 80.7% of appeals overturned.
   - AMA 2025 Prior Authorization Physician Survey: 13 hours a week; 94% say prior auth contributes to burnout.
   - Keep both source links.
   - notedoctor.ai still shows the older "50M+ / 80% of denials / 2hrs" numbers. Update it to match.
 - **Prices** come from notedoctor.ai/pricing: Pro $25/mo + $0.02 per AI screening call; Enterprise is custom.
-- **The hero's sample report is fictional and labelled "Sample".** It shows no patient identifiers. The note panel shows `[NAME]`, `[DATE]` and `[MRN]`, which are real `lib/phi/redact.ts` placeholders.
+- **The hero's sample report is fictional and labelled "Sample".** The Request Details card in How It Works shows the same case: Commercial guidelines, MRI lumbar spine, CPT 72148.
 - **Product name:** "NoteDoctor.AI" everywhere on the page. The app currently says "NoteDoctorAi" elsewhere; leave those for now.
 
 ## Spotted while reading the code (outside this task)
@@ -144,4 +194,10 @@ Push `feat/landing-page` and open a PR. Don't push straight to `dev`.
 - [ ] The page scrolls, and anchor links land below the sticky header.
 - [ ] No horizontal scroll at 390px wide.
 - [ ] `yarn test`, `yarn typecheck` and `yarn lint` pass, including the new `freeLimits` test.
-- [ ] `feat/landing-page` is pushed and a PR is open. Vercel builds a preview from the branch.
+- [ ] `/` has no PHI, redaction or HIPAA wording, no API & MCP section, no "Developers" nav link and no pill-shaped eyebrows.
+- [ ] `/auth/sign-up` shows the new page in light and dark, and `?plan=paid` preselects Pro.
+- [ ] Free: submitting sends the email link and shows "Check Your Email", with no separate terms page.
+- [ ] Pro: submitting lands on Stripe Checkout.
+- [ ] Submit stays disabled until there is a name, a valid email and all three agreements.
+- [ ] Old `/auth/accept-terms` links still work.
+- [ ] The changes are pushed to `feat/free-tier`, and its Vercel preview shows them.

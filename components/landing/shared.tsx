@@ -9,12 +9,12 @@ import { cn } from "@/utils/cn";
 
 export const LINKS = {
   signUp: "/auth/sign-up",
+  signUpPro: "/auth/sign-up?plan=paid",
   signIn: "/auth/login",
   apiDocs: "/api/v1/docs",
   terms: "/legal/terms-of-service",
   privacy: "/legal/privacy-policy",
   contact: "https://notedoctor.ai/contact",
-  mcpGuide: "https://notedoctor.ai/developers/mcp",
 } as const;
 
 export type FreeLimits = {
@@ -63,25 +63,6 @@ export function Eyebrow({
 }) {
   return (
     <p className={cn("nd-eyebrow m-0 mb-3.5", accent, className)}>{children}</p>
-  );
-}
-
-/** Pill with a glowing dot: hero eyebrow and the Developers label. */
-export function Pill({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "nd-eyebrow inline-flex items-center gap-2 rounded-full border px-4 py-1.5",
-        "border-[color:var(--nd-blue-border)] bg-[var(--nd-blue-dim)]",
-        accent,
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="h-1.5 w-1.5 rounded-full bg-[var(--nd-blue)] [box-shadow:0_0_6px_var(--nd-blue)]"
-      />
-      {children}
-    </div>
   );
 }
 

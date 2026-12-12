@@ -192,14 +192,14 @@ body {
   background-image: linear-gradient(160deg, #131d35 0%, #0f1522 100%);
 }
 
-/* ── Public landing page (components/landing) ─────────────────────────
+/* ── Public landing and sign-up pages (components/landing) ────────────
    Scoped to `.nd-landing` and deliberately NOT mapped onto the shadcn
    tokens: the app's light --primary is the logo blue, while the landing
    page's light theme is the marketing site's "Classic" palette and its dark
    theme is "Midnight". Two departures from the raw brand tokens, both for
    contrast: button fills are #2563eb in both themes (white on it is 5.2:1;
    #3b82f6 is 3.7:1), and light-mode accent text is #1d4ed8.
-   The report, note, terminal and closing-CTA panels are always dark and
+   The report and closing-CTA panels are always dark and
    use literal colours in their components, not these variables. */
 .nd-landing {
   --nd-bg: #f6f8fc;
@@ -228,6 +228,25 @@ body {
   --nd-panel-shadow: 0 30px 80px -30px rgba(15, 23, 42, 0.45);
   --nd-signin-bg: #0b1220;
   --nd-signin-fg: #ffffff;
+  /* The Request Details card copies the web app's own card colours. */
+  --nd-app-card: #ffffff;
+  --nd-app-border: #e2e8f0;
+  --nd-app-text: #0f172a;
+  --nd-app-soft: #404655;
+  --nd-app-muted: #64748b;
+  --nd-app-faint: #94a3b8;
+  --nd-app-input-border: rgba(35, 140, 209, 0.2);
+  --nd-app-shadow: 0 1px 2px rgba(15, 23, 42, 0.06),
+    0 16px 40px -16px rgba(15, 23, 42, 0.22);
+  --nd-app-danger: #dc2626;
+  --nd-app-danger-border: rgba(220, 38, 38, 0.2);
+  /* Inputs and unselected plan cards on the sign-up page: 3:1 on the card. */
+  --nd-field-border: rgba(15, 23, 42, 0.46);
+  --nd-ring: rgba(37, 99, 235, 0.14);
+  --nd-sel-bg: rgba(37, 99, 235, 0.05);
+  --nd-input-bg: #ffffff;
+  --nd-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 16px 40px -16px rgba(15, 23, 42, 0.16);
 
   color: var(--nd-text);
   background-color: var(--nd-bg);
@@ -268,9 +287,24 @@ body {
   --nd-panel-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
   --nd-signin-bg: #ffffff;
   --nd-signin-fg: #0f172a;
+  --nd-app-card: #131929;
+  --nd-app-border: #242938;
+  --nd-app-text: #f0f4ff;
+  --nd-app-soft: #d0d2d7;
+  --nd-app-muted: #80838d;
+  --nd-app-faint: #80838d;
+  --nd-app-input-border: rgba(59, 130, 246, 0.2);
+  --nd-app-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.7);
+  --nd-app-danger: #f87171;
+  --nd-app-danger-border: rgba(248, 113, 113, 0.25);
+  --nd-field-border: rgba(255, 255, 255, 0.34);
+  --nd-ring: rgba(59, 130, 246, 0.18);
+  --nd-sel-bg: rgba(59, 130, 246, 0.1);
+  --nd-input-bg: rgba(255, 255, 255, 0.04);
+  --nd-card-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.7);
 }
 
-/* Blue gradient clause in the H1 and the Developers heading. */
+/* Blue gradient clause in the hero H1. */
 .nd-grad-text {
   background: linear-gradient(
     135deg,

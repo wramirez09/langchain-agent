@@ -110,8 +110,8 @@ describe('TopBar', () => {
     expect(mockOpenBillingPortal).toHaveBeenCalledTimes(1)
   })
 
-  it('renders nothing on the landing page, which has its own header', () => {
-    mockPathname = '/'
+  it.each(['/', '/auth/sign-up'])('renders nothing on %s, which has its own header', (path) => {
+    mockPathname = path
     mockGetSession.mockResolvedValue({ data: { session: null } })
     const { container } = render(<TopBar />)
     expect(container.firstChild).toBeNull()

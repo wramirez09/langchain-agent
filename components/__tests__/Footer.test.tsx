@@ -25,8 +25,8 @@ describe('Footer', () => {
     expect(screen.getByText('Privacy Policy')).toBeInTheDocument()
   })
 
-  it('hides on the landing page, which has its own footer', () => {
-    mockUsePathname.mockReturnValue('/')
+  it.each(['/', '/auth/sign-up'])('hides on %s, which has its own footer', (path) => {
+    mockUsePathname.mockReturnValue(path)
     const { container } = render(<Footer />)
     expect(container.firstChild).toBeNull()
   })

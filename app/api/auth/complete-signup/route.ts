@@ -9,8 +9,8 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
  * Called by the password form once a user who came in through
  * `/api/auth/free-signup` has a session and has set a password. Writes the
  * `profiles` row the Stripe webhook writes for paid signups, so terms
- * acceptance is persisted for free users too (`/api/accept-terms` records
- * nothing; until now `term_of_agreement` was only ever set from Stripe
+ * acceptance is persisted for free users too (the sign-up page accepts the
+ * terms in the browser and records nothing itself; until now `term_of_agreement` was only ever set from Stripe
  * customer metadata).
  *
  * Idempotent, and only ever sets fields: it never touches the Stripe columns,

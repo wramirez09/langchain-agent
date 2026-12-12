@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/server";
 import { followupLimit, freeLimit } from "@/lib/billing/freeLimits";
 import { ClosingCta } from "@/components/landing/ClosingCta";
-import { Developers } from "@/components/landing/Developers";
 import { Faq, type FaqItem } from "@/components/landing/Faq";
 import { Features } from "@/components/landing/Features";
 import { Hero } from "@/components/landing/Hero";
@@ -26,10 +25,6 @@ function faqItems({ screenings, lookups, followups }: FreeLimits): FaqItem[] {
     {
       q: "What happens when I reach the limit?",
       a: "New screenings pause until your allowance resets on the 1st of the month. You can upgrade to Pro from your dashboard at any time for unlimited screenings.",
-    },
-    {
-      q: "Does patient information leave my browser?",
-      a: "Raw note text doesn't. NoteDoctor.AI removes names, dates, record numbers and other identifiers on your device and shows you what it removed before anything is sent. Redaction is rule-based, so check the highlighted text before you confirm.",
     },
     {
       q: "Which payers and guidelines are covered?",
@@ -80,7 +75,6 @@ export default async function Home({
         <Problem />
         <HowItWorks />
         <Features />
-        <Developers />
         <Pricing limits={limits} />
         <Faq items={faqItems(limits)} />
         <ClosingCta />

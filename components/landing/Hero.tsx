@@ -4,7 +4,7 @@ import { ReportPreview } from "./ReportPreview";
 import {
   LINKS,
   OkTick,
-  Pill,
+  accent,
   btnPrimary,
   btnSecondary,
   muted,
@@ -15,7 +15,6 @@ export function Hero({ screenings }: { screenings: number }) {
   const trust = [
     `${plural(screenings, "free screening")} every month`,
     "No credit card required",
-    "PHI redacted in your browser",
   ];
 
   return (
@@ -28,7 +27,15 @@ export function Hero({ screenings }: { screenings: number }) {
         className="pointer-events-none absolute -top-[120px] left-1/2 h-[720px] w-[1100px] -translate-x-1/2 bg-[radial-gradient(ellipse_at_50%_30%,var(--nd-glow)_0%,transparent_70%)]"
       />
       <div className="relative mx-auto max-w-[1100px]">
-        <Pill>Free plan · No credit card required</Pill>
+        <div
+          className={cn("nd-eyebrow inline-flex items-center gap-2", accent)}
+        >
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-[var(--nd-blue)] [box-shadow:0_0_6px_var(--nd-blue)]"
+          />
+          Free plan · No credit card required
+        </div>
 
         <h1 className="mx-auto mb-6 mt-7 max-w-[880px] text-[clamp(40px,5.6vw,72px)] font-extrabold leading-[1.08] tracking-[-0.03em]">
           <span className="inline-block">Catch What&apos;s Missing</span>{" "}

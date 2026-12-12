@@ -42,7 +42,9 @@ NoteDoctorAiis a healthcare prior authorization (PA) readiness screening platfor
 
 ### Application Flow
 
-1. Public landing (`/`) → Supabase signup → `/auth/accept-terms` → Stripe checkout → password setup
+1. Public landing (`/`) → `/auth/sign-up` (plan, name, email and the three
+   agreements on one page) → Free: email link, or Pro: Stripe checkout →
+   password setup. `/auth/accept-terms` only redirects to `/auth/sign-up`.
 2. Authenticated users land at `/agents` — the main protected dashboard
 
 ### Key Directories

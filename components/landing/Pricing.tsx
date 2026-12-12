@@ -136,7 +136,7 @@ export function Pricing({ limits }: { limits: FreeLimits }) {
         "API and MCP access",
         "Cancel anytime",
       ],
-      cta: { label: "Choose Pro", href: LINKS.signUp },
+      cta: { label: "Choose Pro", href: LINKS.signUpPro },
     },
     {
       kicker: "For health systems",
@@ -158,10 +158,7 @@ export function Pricing({ limits }: { limits: FreeLimits }) {
   ];
 
   return (
-    <section
-      id="pricing"
-      className="scroll-mt-[88px] bg-[var(--nd-bg2)] px-6 py-24"
-    >
+    <section id="pricing" className="scroll-mt-[88px] px-6 py-24">
       <div className="mx-auto max-w-[1100px]">
         <SectionIntro
           eyebrow="Pricing"

@@ -1,19 +1,15 @@
 import { cn } from "@/utils/cn";
-import { NotePreview } from "./NotePreview";
-import { SectionIntro, accent, border, muted } from "./shared";
+import { RequestPreview } from "./RequestPreview";
+import { SectionIntro, accent, muted } from "./shared";
 
 const STEPS = [
   {
     title: "Add the request",
-    body: "Attach a clinical note as a PDF or text file, or enter the CPT/HCPCS and ICD-10 codes, payer and state.",
-  },
-  {
-    title: "Identifiers stay on your device",
-    body: "Names, dates and record numbers are removed in your browser, and you confirm the redactions before anything is sent.",
+    body: "Use the easy-to-use interface or just chat. Attach a clinical note as a PDF or text file, or enter the CPT/HCPCS and ICD-10 codes, payer and state.",
   },
   {
     title: "Screened against the right policy",
-    body: "NoteDoctor.AI finds the criteria that govern the request — Medicare NCDs and LCDs or commercial guidelines — and checks your documentation against them.",
+    body: "NoteDoctor.AI finds the criteria that govern the request — Medicare NCDs and LCDs or commercial guidelines — and checks your pre-auth request against them.",
   },
   {
     title: "Get a readiness report",
@@ -23,7 +19,7 @@ const STEPS = [
 
 export function HowItWorks() {
   return (
-    <section id="how" className="scroll-mt-[88px] px-6 py-24">
+    <section id="how" className="scroll-mt-[88px] overflow-x-clip px-6 py-24">
       <div className="mx-auto grid max-w-[1100px] grid-cols-1 items-center gap-16 lg:grid-cols-2">
         <div className="min-w-0">
           <SectionIntro
@@ -56,18 +52,7 @@ export function HowItWorks() {
           </ol>
         </div>
 
-        <div
-          className={cn(
-            "relative min-w-0 overflow-hidden rounded-2xl border bg-[var(--nd-card)] p-5 sm:p-9",
-            border,
-          )}
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-20 -right-20 h-[280px] w-[280px] rounded-full bg-[radial-gradient(circle,var(--nd-glow)_0%,transparent_70%)]"
-          />
-          <NotePreview />
-        </div>
+        <RequestPreview />
       </div>
     </section>
   );

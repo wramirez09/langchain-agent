@@ -15,10 +15,11 @@ export function Footer() {
     setMounted(true)
   }, [])
 
-  // The landing page (/) renders its own footer.
+  // The landing page (/) and /auth/sign-up render their own footer.
   if (
     !mounted ||
     pathname === '/' ||
+    pathname === '/auth/sign-up' ||
     pathname.startsWith('/agents') ||
     pathname.startsWith('/protected')
   )
