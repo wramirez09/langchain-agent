@@ -91,7 +91,17 @@ export async function POST(req: Request) {
         const resolveUserId = async (
             stripeCustomerId: string,
             email: string | null,
+            userIdHint: string | null = null,
         ): Promise<string | null> => {
+            // An in-app upgrade (lib/billing/upgradeCheckout) names the user
+            // outright. Trust it only if that auth user exists — the id came
+            // from our own server, but a stale or foreign id must not mint a
+            // profile for a user that isn't there.
+            if (userIdHint) {
+                const { data: hinted } = await supabaseAdmin.auth.admin.getUserById(userIdHint);
+                if (hinted?.user?.id) return hinted.user.id;
+            }
+
             const { data: byCustomer } = await supabaseAdmin
                 .from("profiles")
                 .select("id")
@@ -129,11 +139,21 @@ export async function POST(req: Request) {
          * invoice-billed or sales-assisted subscription silently never
          * granted access.
          * ------------------------------------------------------------ */
+        // The hints are named, not positional: two nullable strings side by
+        // side were swapped once in a merge, which passed a checkout session
+        // id as the user id and dropped the setup-password tag.
         const provisionSubscription = async (
             stripeCustomerId: string,
             subs: Stripe.Subscription,
-            emailHint: string | null,
-            checkoutSessionId: string | null = null,
+            {
+                emailHint = null,
+                userIdHint = null,
+                checkoutSessionId = null,
+            }: {
+                emailHint?: string | null;
+                userIdHint?: string | null;
+                checkoutSessionId?: string | null;
+            } = {},
         ) => {
             const normalized = normalizeSubscription(subs);
             const isActive =
@@ -147,7 +167,11 @@ export async function POST(req: Request) {
                 }
             }
 
-            let userId = await resolveUserId(stripeCustomerId, email);
+            let userId = await resolveUserId(
+                stripeCustomerId,
+                email,
+                userIdHint ?? subs.metadata?.user_id ?? null,
+            );
 
             if (!userId) {
                 if (!email) return null;
@@ -230,12 +254,13 @@ export async function POST(req: Request) {
                 { expand: ["items.data.price.product"] }
             );
 
-            await provisionSubscription(
-                stripeCustomerId,
-                subs,
-                session.customer_details?.email ?? session.customer_email ?? null,
-                session.id,
-            );
+            await provisionSubscription(stripeCustomerId, subs, {
+                emailHint:
+                    session.customer_details?.email ?? session.customer_email ?? null,
+                userIdHint:
+                    session.client_reference_id ?? session.metadata?.user_id ?? null,
+                checkoutSessionId: session.id,
+            });
         }
 
         /* ------------------------------------------------------------
@@ -266,12 +291,11 @@ export async function POST(req: Request) {
                         subscription: created.id,
                         limit: 1,
                     });
-                await provisionSubscription(
-                    stripeCustomerId,
-                    subs,
-                    null,
-                    checkoutSessions[0]?.id ?? null,
-                );
+                // No user hint here: provisionSubscription already falls back
+                // to the subscription's own metadata.user_id.
+                await provisionSubscription(stripeCustomerId, subs, {
+                    checkoutSessionId: checkoutSessions[0]?.id ?? null,
+                });
             }
         }
 

@@ -76,3 +76,50 @@ describe("checkRateLimit", () => {
     expect(r.success).toBe(true);
   });
 });
+
+describe("checkSubjectLimit", () => {
+  beforeEach(() => {
+    limitMock.mockReset();
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+  const configure = () => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+  };
+
+  it("fails open when Upstash is not configured", async () => {
+    const { checkSubjectLimit } = loadModule();
+    expect(await checkSubjectLimit("free-signup", "1.2.3.4", 5, 3600)).toEqual({
+      success: true,
+      retryAfterSeconds: 0,
+    });
+    expect(limitMock).not.toHaveBeenCalled();
+  });
+
+  it("limits on the subject it is given", async () => {
+    configure();
+    limitMock.mockResolvedValue({ success: true, reset: Date.now() + 1000 });
+    const { checkSubjectLimit } = loadModule();
+    expect((await checkSubjectLimit("free-signup", "1.2.3.4", 5, 3600)).success).toBe(true);
+    expect(limitMock).toHaveBeenCalledWith("1.2.3.4");
+  });
+
+  it("reports Retry-After when over the limit", async () => {
+    configure();
+    limitMock.mockResolvedValue({ success: false, reset: Date.now() + 60_000 });
+    const { checkSubjectLimit } = loadModule();
+    const r = await checkSubjectLimit("free-signup", "1.2.3.4", 5, 3600);
+    expect(r.success).toBe(false);
+    expect(r.retryAfterSeconds).toBeGreaterThanOrEqual(59);
+  });
+
+  it("fails open on a limiter error", async () => {
+    configure();
+    limitMock.mockRejectedValue(new Error("redis down"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const { checkSubjectLimit } = loadModule();
+    expect((await checkSubjectLimit("free-signup", "1.2.3.4", 5, 3600)).success).toBe(true);
+    warn.mockRestore();
+  });
+});

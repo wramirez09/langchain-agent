@@ -168,6 +168,9 @@ async function runSearch(
   query: string,
   ctx: McpCallContext,
 ): Promise<CallToolResult> {
+  const denied = await ctx.quota("lookup");
+  if (denied) return toolError(denied);
+
   const settle = async (run: () => Promise<unknown>) => {
     try {
       return await run();
@@ -336,6 +339,8 @@ export function registerSearchFetchTools(
           return toolError(
             `Unknown id "${id}". Use an id returned by \`search\`.`,
           );
+        const denied = await ctx.quota("lookup");
+        if (denied) return toolError(denied);
         try {
           return doc.kind === "medicare"
             ? await fetchMedicare(doc, id, ctx)

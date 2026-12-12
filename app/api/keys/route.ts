@@ -4,7 +4,6 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionOrg, canManage } from "@/lib/api/sessionOrg";
 import { generateApiKey } from "@/lib/auth/apiKeys";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
 import { emailsForUserIds } from "@/lib/db/repositories/org.repo";
 
 type KeyRow = { created_by?: string | null; [k: string]: unknown };
@@ -75,13 +74,8 @@ export async function POST(req: Request) {
   if (!canManage(session.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const access = await userHasApiAccess(session.userId);
-  if (!access.allowed) {
-    return NextResponse.json(
-      { error: "An active subscription is required to create API keys.", reason: access.reason },
-      { status: 402 },
-    );
-  }
+  // No plan gate: every plan, free included, may hold keys. The free-plan
+  // quota is enforced on the calls a key makes (lib/billing/planGate).
 
   let rawBody: unknown = {};
   try {

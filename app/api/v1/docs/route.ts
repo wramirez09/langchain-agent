@@ -242,7 +242,7 @@ const HTML = `<!doctype html>
     </figure>
     <div class="scopes"><span class="tag">scope: agents</span><span class="tag">scope: chat</span></div>
     <div class="callout">Each key is scoped. Calling an endpoint a key isn't scoped for returns
-    <code>403</code>. API access also depends on your plan — see <code>402</code> under Errors.</div>
+    <code>403</code>. Every plan includes the API; the free plan has a monthly allowance — see <code>402</code> under Errors.</div>
     <p>Each key belongs to one environment, fixed at creation and visible in its prefix:
     <code>sk_live_…</code> or <code>sk_test_…</code>. Both are handled identically — the
     environment is a label you can use to separate traffic in <code>/v1/usage</code>.</p>
@@ -477,7 +477,7 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
       <tr><th>Status</th><th>code</th><th>Meaning</th></tr>
       <tr><td><span class="status s-4xx">400</span></td><td><code>invalid_json</code> / <code>invalid_request</code></td><td>Body was malformed or failed validation, or the <code>Idempotency-Key</code> exceeded 255 characters.</td></tr>
       <tr><td><span class="status s-401">401</span></td><td><code>unauthorized</code></td><td>Missing, malformed, revoked, or expired key.</td></tr>
-      <tr><td><span class="status s-402">402</span></td><td><code>payment_required</code></td><td>The API requires an active subscription — every plan includes it.</td></tr>
+      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free plan only: this month's allowance is used up (screenings for <code>/v1/agents</code>, lookups for <code>/v1/chat</code>). A screening is the first message of a conversation; follow-up turns that resend its history are free, up to a per-conversation limit. The error carries <code>used</code>, <code>limit</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. Paid plans have no monthly cap.</td></tr>
       <tr><td><span class="status s-403">403</span></td><td><code>forbidden</code></td><td>Key is not scoped for this endpoint.</td></tr>
       <tr><td><span class="status s-4xx">409</span></td><td><code>idempotency_in_progress</code></td><td>A request with this Idempotency-Key is still running.</td></tr>
       <tr><td><span class="status s-4xx">422</span></td><td><code>idempotency_key_reuse</code></td><td>This Idempotency-Key was already used with a different body.</td></tr>

@@ -11,10 +11,14 @@ import { TERMS_OF_SERVICE, PRIVACY_POLICY, AI_SUBSCRIPTION_AGREEMENT } from '@/l
 interface TermsAcceptanceFormProps {
   email: string;
   name: string;
-  onAccepted: () => void;
+  /** Awaited, so the button stays busy until the next step has finished. */
+  onAccepted: () => void | Promise<void>;
+  /** Free signups go on to an email link, not to payment. Default "paid". */
+  plan?: 'free' | 'paid';
 }
 
-export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptanceFormProps) {
+export function TermsAcceptanceForm({ email, name, onAccepted, plan = 'paid' }: TermsAcceptanceFormProps) {
+  const isFree = plan === 'free';
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [aiAgreementAccepted, setAiAgreementAccepted] = useState(false);
@@ -44,8 +48,9 @@ export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptance
         throw new Error(error.error || 'Failed to accept terms');
       }
 
-      toast.success('Terms accepted successfully');
-      onAccepted();
+      // No success toast here: the next step (email link or checkout) reports
+      // its own outcome, and a premature "accepted" hides its failures.
+      await onAccepted();
     } catch (error) {
       console.error('Error accepting terms:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to accept terms');
@@ -121,6 +126,8 @@ export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptance
               <LoaderCircle className="animate-spin h-4 w-4" />
               Processing...
             </span>
+          ) : isFree ? (
+            'Create Free Account'
           ) : (
             'Continue to Payment'
           )}
@@ -128,7 +135,9 @@ export function TermsAcceptanceForm({ email, name, onAccepted }: TermsAcceptance
       </div>
 
       <p className="text-xs text-muted-foreground text-center">
-        By continuing, you authorize NoteDoctorAito charge your payment method for the subscription fees.
+        {isFree
+          ? "No payment method is required. We'll email you a link to finish creating your account."
+          : 'By continuing, you authorize NoteDoctorAi to charge your payment method for the subscription fees.'}
       </p>
 
       <LegalDocumentModal

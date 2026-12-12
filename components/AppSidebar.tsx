@@ -191,6 +191,18 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   // the pathological no-org 500) is treated as "no org". Optimistically
   // assume has-org so the common case renders without a flash.
   const [hasOrg, setHasOrg] = useState(true);
+  // Plan + free-plan usage from `/api/org`; drives the account card's subtitle.
+  const [entitlement, setEntitlement] = useState<{
+    plan: 'paid' | 'comp' | 'free';
+    quotas?: { screening?: { used: number | null; limit: number } };
+  } | null>(null);
+  const screeningQuota = entitlement?.plan === 'free' ? entitlement.quotas?.screening : undefined;
+  const accountSubtitle =
+    entitlement?.plan === 'free'
+      ? screeningQuota
+        ? `Free · ${screeningQuota.used ?? 0}/${screeningQuota.limit} screenings · Upgrade`
+        : 'Free plan · Upgrade'
+      : 'Billing';
   // "Developer" is a collapsible group header, not a link — it only expands
   // and collapses its children. Open by default so the API rows are visible.
   const [devOpen, setDevOpen] = useState(true);
@@ -208,8 +220,12 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   useEffect(() => {
     let cancelled = false;
     fetch('/api/org')
-      .then((res) => {
-        if (!cancelled) setHasOrg(res.ok);
+      .then(async (res) => {
+        if (cancelled) return;
+        setHasOrg(res.ok);
+        if (!res.ok) return;
+        const body = await res.json().catch(() => null);
+        if (!cancelled && body?.entitlement) setEntitlement(body.entitlement);
       })
       .catch(() => {
         /* network error — keep the optimistic has-org default */
@@ -493,7 +509,7 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
                 is labelled for what it actually does. */}
             <button
               onClick={openBillingPortal}
-              aria-label="Billing"
+              aria-label={entitlement?.plan === 'free' ? 'Upgrade' : 'Billing'}
               className="flex items-center gap-[11px] h-[52px] px-1.5 rounded-xl text-left hover:bg-accent transition-colors"
             >
               <span className="shrink-0 grid place-items-center w-9 h-9 rounded-full bg-primary/10 text-primary text-sm font-bold">
@@ -503,8 +519,8 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
                 <span className="block truncate text-[13px] font-semibold text-foreground-soft">
                   {accountHandle}
                 </span>
-                <span className="block text-[11.5px] text-faint">
-                  Billing
+                <span className="block truncate text-[11.5px] text-faint">
+                  {accountSubtitle}
                 </span>
               </span>
               <ChevronRight

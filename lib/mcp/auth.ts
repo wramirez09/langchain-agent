@@ -4,6 +4,7 @@ import {
   type ApiAuthResult,
 } from "@/lib/auth/resolveApiAuth";
 import { isApiKey } from "@/lib/auth/apiKeys";
+import type { Plan } from "@/lib/billing/entitlement";
 
 import { wwwAuthenticate } from "./oauth/metadata";
 import { verifyOAuthToken } from "./oauth/verifyToken";
@@ -22,6 +23,11 @@ export type McpAuthContext = Omit<ApiAuthContext, "apiKeyId"> & {
   oauthClientId?: string;
   /** Token expiry, epoch seconds. OAuth only; API keys are cached, not timed. */
   expiresAt?: number;
+  /**
+   * The caller's plan, resolved by the route's PLAN stage. Unset means it was
+   * not resolved (tests, older callers); `ctx.quota` then resolves it itself.
+   */
+  plan?: Plan;
 };
 
 export type McpAuthResult =

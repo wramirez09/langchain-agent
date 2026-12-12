@@ -30,7 +30,7 @@ beforeEach(async () => {
   usageMock.mockReset();
   metered = [];
   server = new McpServer({ name: "test", version: "0.0.0" });
-  registerAccountTools(server, { auth, meter: (t) => metered.push(t) });
+  registerAccountTools(server, { auth, meter: (t) => metered.push(t), quota: async () => null });
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "harness", version: "1.0.0" });
   await Promise.all([server.connect(s), client.connect(c)]);

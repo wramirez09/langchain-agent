@@ -62,7 +62,7 @@ beforeEach(async () => {
   for (const k of Object.keys(calls)) delete calls[k];
   metered = [];
   server = new McpServer({ name: "test", version: "0.0.0" });
-  registerRetrievalTools(server, { auth, meter: (t) => metered.push(t) });
+  registerRetrievalTools(server, { auth, meter: (t) => metered.push(t), quota: async () => null });
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "harness", version: "1.0.0" });
   await Promise.all([server.connect(s), client.connect(c)]);

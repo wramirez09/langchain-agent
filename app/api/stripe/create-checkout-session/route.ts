@@ -75,7 +75,8 @@ export async function POST(req: Request) {
                 email
             )}`;
 
-        const cancelUrl = `${baseUrl}/sign-up?cancelled=true`;
+        // `/sign-up` does not exist; the sign-up page lives under /auth.
+        const cancelUrl = `${baseUrl}/auth/sign-up?cancelled=true`;
 
         /* ------------------------------------------------------------
          * Create Stripe Checkout Session

@@ -37,6 +37,9 @@ export async function callStructuredTool(opts: {
 }): Promise<CallToolResult> {
   const { load, args, ctx, usageType } = opts;
 
+  const denied = await ctx.quota("lookup");
+  if (denied) return toolError(denied);
+
   let tool: StructuredToolLike;
   try {
     tool = await load();

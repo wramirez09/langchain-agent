@@ -8,10 +8,6 @@ jest.mock('@/lib/api/sessionOrg', () => ({
   getSessionOrg: (...a: any[]) => sessionMock(...a),
   canManage: (r: string) => r === 'owner' || r === 'admin',
 }))
-const accessMock = jest.fn()
-jest.mock('@/lib/billing/apiAccess', () => ({
-  userHasApiAccess: (...a: any[]) => accessMock(...a),
-}))
 jest.mock('@/lib/auth/apiKeys', () => ({
   generateApiKey: () => ({ plaintext: 'sk_test_ephemeral', hash: 'HASH', prefix: 'sk_test_ephe' }),
 }))
@@ -42,12 +38,10 @@ describe('POST /api/playground', () => {
   const realFetch = global.fetch
   beforeEach(() => {
     sessionMock.mockReset()
-    accessMock.mockReset()
     insertSingle.mockReset()
     deleteEq.mockClear()
     fromMock.mockClear()
     sessionMock.mockResolvedValue(okSession)
-    accessMock.mockResolvedValue({ allowed: true, reason: 'ok' })
     insertSingle.mockResolvedValue({ data: { id: 'ephemeral-key-1' }, error: null })
   })
   afterEach(() => {
@@ -58,13 +52,6 @@ describe('POST /api/playground', () => {
     sessionMock.mockResolvedValue(null)
     const r = await POST(req({ endpoint: 'me' }))
     expect(r.status).toBe(401)
-    expect(fromMock).not.toHaveBeenCalled()
-  })
-
-  it('402 for a non-subscriber — gated before minting', async () => {
-    accessMock.mockResolvedValue({ allowed: false, reason: 'no_subscription' })
-    const r = await POST(req({ endpoint: 'agents' }))
-    expect(r.status).toBe(402)
     expect(fromMock).not.toHaveBeenCalled()
   })
 

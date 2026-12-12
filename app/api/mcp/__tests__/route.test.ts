@@ -17,8 +17,8 @@ jest.mock("@/lib/mcp/auth", () => ({
   rateLimitSubject: (auth: any) =>
     auth.apiKeyId ?? `oauth:${auth.oauthClientId}:${auth.createdBy}`,
 }));
-jest.mock("@/lib/billing/apiAccess", () => ({
-  userHasApiAccess: (...a: any[]) => accessMock(...a),
+jest.mock("@/lib/billing/planGate", () => ({
+  planGate: (...a: any[]) => accessMock(...a),
 }));
 jest.mock("@/lib/rateLimit", () => ({
   checkRateLimit: (...a: any[]) => rateMock(...a),
@@ -57,7 +57,7 @@ beforeEach(() => {
   fetchMock.mockReset();
 
   resolveMock.mockResolvedValue(validAuth);
-  accessMock.mockResolvedValue({ allowed: true, reason: "ok" });
+  accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: "paid", tier }));
   rateMock.mockResolvedValue(okLimit);
   fetchMock.mockResolvedValue(
     new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), {
@@ -98,8 +98,8 @@ describe("POST /api/mcp", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("402s a user without an active subscription, before the rate limiter", async () => {
-    accessMock.mockResolvedValue({ allowed: false, reason: "no_subscription" });
+  it("402s when the plan gate refuses, before the rate limiter", async () => {
+    accessMock.mockResolvedValue({ ok: false, response: new Response("{}", { status: 402 }) });
 
     const res = await POST(req());
 
@@ -160,7 +160,7 @@ describe("POST /api/mcp", () => {
     expect(res.status).toBe(200);
     expect(rateMock).toHaveBeenCalledWith("org-1", "oauth:c1:u1", "standard");
     expect(touchMock).not.toHaveBeenCalled();
-    expect(accessMock).toHaveBeenCalledWith("u1");
+    expect(accessMock).toHaveBeenCalledWith("u1", null, "standard");
   });
 
   it("streams an SSE body through untouched", async () => {
