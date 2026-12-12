@@ -1,6 +1,8 @@
 import {
   CHECKOUT_SESSION_METADATA_KEY,
+  CHECKOUT_SETUP_MAX_AGE_MS,
   checkoutAppMetadata,
+  checkoutSetupEligibility,
   findAuthUserByEmail,
   wasCreatedByCheckout,
 } from "../checkoutAccount";
@@ -38,6 +40,58 @@ describe("checkoutAppMetadata / wasCreatedByCheckout", () => {
   ])("rejects %s", (_label, user) => {
     expect(wasCreatedByCheckout(user as any, "")).toBe(false);
     expect(wasCreatedByCheckout(user as any, "cs_1")).toBe(false);
+  });
+});
+
+describe("checkoutSetupEligibility", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const fresh = {
+    app_metadata: checkoutAppMetadata("cs_1"),
+    created_at: "2026-12-10T11:00:00Z",
+    last_sign_in_at: undefined,
+  } as any;
+
+  it("allows a fresh, never-signed-in account tagged with this session", () => {
+    expect(checkoutSetupEligibility(fresh, "cs_1", now)).toBe("ok");
+  });
+
+  it("allows it right up to the age limit", () => {
+    const user = {
+      ...fresh,
+      created_at: new Date(now - CHECKOUT_SETUP_MAX_AGE_MS).toISOString(),
+    };
+    expect(checkoutSetupEligibility(user, "cs_1", now)).toBe("ok");
+  });
+
+  it("rejects an account this session did not create", () => {
+    expect(checkoutSetupEligibility(fresh, "cs_2", now)).toBe(
+      "not_checkout_account",
+    );
+  });
+
+  it("rejects an account that has been signed in to", () => {
+    const user = { ...fresh, last_sign_in_at: "2026-12-10T11:30:00Z" };
+    expect(checkoutSetupEligibility(user, "cs_1", now)).toBe(
+      "already_signed_in",
+    );
+  });
+
+  it("rejects an account past the age limit", () => {
+    const user = {
+      ...fresh,
+      created_at: new Date(now - CHECKOUT_SETUP_MAX_AGE_MS - 1).toISOString(),
+    };
+    expect(checkoutSetupEligibility(user, "cs_1", now)).toBe("expired");
+  });
+
+  it("rejects an unparseable created_at", () => {
+    const user = { ...fresh, created_at: "not a date" };
+    expect(checkoutSetupEligibility(user, "cs_1", now)).toBe("expired");
+  });
+
+  it("defaults now to the current time", () => {
+    const user = { ...fresh, created_at: new Date().toISOString() };
+    expect(checkoutSetupEligibility(user, "cs_1")).toBe("ok");
   });
 });
 

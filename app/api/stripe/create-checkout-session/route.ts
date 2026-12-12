@@ -40,23 +40,24 @@ export async function POST(req: Request) {
             req.headers.get("x-client") === "mobile";
 
         /* ------------------------------------------------------------
-         * Reuse or create Stripe customer
+         * Create a fresh Stripe customer for every checkout
+         *
+         * Never look one up by email. This route is unauthenticated and
+         * the email is whatever the caller typed, so reusing the customer
+         * that already has it would open a checkout on someone else's
+         * Stripe customer: their saved payment methods, their invoices,
+         * and a webhook that resolves by stripe_customer_id straight to
+         * their profile. A reused customer also never got the
+         * terms_accepted metadata this request is recording.
          * ------------------------------------------------------------ */
-        const existing = await stripe.customers.list({
+        const customer = await stripe.customers.create({
             email,
-            limit: 1,
+            name,
+            metadata: {
+                terms_accepted: "true",
+                terms_accepted_at: new Date().toISOString(),
+            },
         });
-
-        const customer =
-            existing.data[0] ??
-            (await stripe.customers.create({
-                email,
-                name,
-                metadata: {
-                    terms_accepted: 'true',
-                    terms_accepted_at: new Date().toISOString(),
-                },
-            }));
 
         /* ------------------------------------------------------------
          * Base URL
