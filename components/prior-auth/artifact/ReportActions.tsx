@@ -1,26 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy, FileDown, LoaderCircle, MessageSquarePlus } from "lucide-react";
+import { Copy, FileDown, MessageSquarePlus } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useOptionalPriorAuthDocChecks } from "@/components/providers/PriorAuthProvider";
-// Light: the renderer and the PDF document load inside it, on click.
-import { downloadArtifactPdf } from "@/components/pdf/downloadPdf";
 import { applyDocChecks } from "@/lib/priorAuth/docChecks";
 import { renderSummaryText } from "@/lib/priorAuth/summaryText";
 import type { PartialPriorAuthArtifact } from "@/lib/priorAuth/artifactSchema";
-
-// Icons are sized with lucide's `size` prop: Tailwind 3.3 has no `size-*`.
-const BTN =
-  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
-const PRIMARY = "bg-blue-600 text-white shadow-sm hover:bg-blue-700";
-const SECONDARY =
-  "border border-border bg-card text-foreground shadow-sm hover:bg-accent";
+// Light: the PDF renderer and document load inside it, once it opens.
+import { ExportPreview } from "./ExportPreview";
+import { BTN, PRIMARY, SECONDARY } from "./reportButtons";
 
 /**
- * The report's own actions, under its header on the Report tab: download it,
- * copy its summary, or go back to the conversation with a question.
+ * The report's own actions, under its header on the Report tab: preview and
+ * save it as a PDF, copy its summary, or go back to the conversation with a
+ * question.
  *
  * `artifact` is the one on screen (already through `redactArtifact`). The
  * PDF gets the reviewer's documentation checkbox overrides, keyed the same
@@ -38,21 +33,16 @@ export function ReportActions({
   onAskFollowUp?: () => void;
 }) {
   const docChecks = useOptionalPriorAuthDocChecks();
-  const [exporting, setExporting] = useState(false);
+  // What the export preview shows, taken when it opens; null while closed.
+  const [exported, setExported] = useState<PartialPriorAuthArtifact | null>(
+    null,
+  );
+  const exportRef = useRef<HTMLButtonElement>(null);
   const summary = renderSummaryText(artifact);
 
-  const handleExport = async () => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const overrides = messageId ? docChecks?.docChecks[messageId] : undefined;
-      await downloadArtifactPdf(applyDocChecks(artifact, overrides));
-    } catch (err) {
-      console.error("PDF export failed:", err);
-      toast.error("Could not export the PDF");
-    } finally {
-      setExporting(false);
-    }
+  const handleExport = () => {
+    const overrides = messageId ? docChecks?.docChecks[messageId] : undefined;
+    setExported(applyDocChecks(artifact, overrides));
   };
 
   const handleCopy = async () => {
@@ -67,22 +57,15 @@ export function ReportActions({
   return (
     <div className="mt-3.5 flex flex-wrap items-center gap-2">
       <button
+        ref={exportRef}
         type="button"
         onClick={handleExport}
-        disabled={streaming || exporting}
+        disabled={streaming}
+        aria-haspopup="dialog"
         className={cn(BTN, PRIMARY)}
       >
-        {exporting ? (
-          <LoaderCircle
-            size={14}
-            className="animate-spin"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        ) : (
-          <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
-        )}
-        {exporting ? "Exporting…" : "Export PDF"}
+        <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
+        Export PDF
       </button>
       <button
         type="button"
@@ -104,6 +87,11 @@ export function ReportActions({
           Ask a Follow-up
         </button>
       ) : null}
+      <ExportPreview
+        artifact={exported}
+        onClose={() => setExported(null)}
+        returnFocusRef={exportRef}
+      />
     </div>
   );
 }

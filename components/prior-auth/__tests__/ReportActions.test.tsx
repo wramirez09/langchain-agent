@@ -1,6 +1,8 @@
-const downloadArtifactPdf = jest.fn()
+const renderArtifactPdf = jest.fn()
 jest.mock('@/components/pdf/downloadPdf', () => ({
-  downloadArtifactPdf: (...a: any[]) => downloadArtifactPdf(...a),
+  renderArtifactPdf: (...a: any[]) => renderArtifactPdf(...a),
+  saveBlob: jest.fn(),
+  artifactFileName: () => 'report.pdf',
 }))
 const toastSuccess = jest.fn()
 const toastError = jest.fn()
@@ -37,10 +39,12 @@ describe('ReportActions', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    downloadArtifactPdf.mockResolvedValue(undefined)
+    // The preview stays on "Preparing the PDF…"; ExportPreview's own tests
+    // cover the rest.
+    renderArtifactPdf.mockReturnValue(new Promise(() => {}))
   })
 
-  it('exports the report with the reviewer\u2019s checkbox ticks applied', async () => {
+  it('previews the PDF with the reviewer\u2019s checkbox ticks applied', async () => {
     const user = userEvent.setup()
     function TickXray() {
       const { setDocCheck } = usePriorAuthDocChecks()
@@ -64,8 +68,9 @@ describe('ReportActions', () => {
     await user.click(screen.getByRole('button', { name: 'tick' }))
     await user.click(screen.getByRole('button', { name: 'Export PDF' }))
 
-    expect(downloadArtifactPdf).toHaveBeenCalledTimes(1)
-    const exported = downloadArtifactPdf.mock.calls[0][0]
+    expect(screen.getByRole('dialog', { name: 'Export PDF' })).toBeInTheDocument()
+    expect(renderArtifactPdf).toHaveBeenCalledTimes(1)
+    const exported = renderArtifactPdf.mock.calls[0][0]
     const imaging = exported.requiredDocumentation.find(
       (g: any) => g.title === 'Prior Imaging'
     )
@@ -74,33 +79,23 @@ describe('ReportActions', () => {
     ).toBe(true)
   })
 
-  it('exports as-is outside the provider', async () => {
+  it('previews as-is outside the provider', async () => {
     const user = userEvent.setup()
     render(<ReportActions artifact={artifact} messageId="msg-1" />)
     await user.click(screen.getByRole('button', { name: 'Export PDF' }))
-    expect(downloadArtifactPdf).toHaveBeenCalledWith(artifact)
+    expect(renderArtifactPdf).toHaveBeenCalledWith(artifact)
   })
 
-  it('shows progress while exporting and says so when it fails', async () => {
+  it('Back to report closes the preview, focus back on Export PDF', async () => {
     const user = userEvent.setup()
-    let fail!: (e: Error) => void
-    downloadArtifactPdf.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        fail = reject
-      })
-    )
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     render(<ReportActions artifact={artifact} />)
-    await user.click(screen.getByRole('button', { name: 'Export PDF' }))
-    const busy = screen.getByRole('button', { name: /Exporting/ })
-    expect(busy).toBeDisabled()
-
-    fail(new Error('layout failed'))
+    const exportBtn = screen.getByRole('button', { name: 'Export PDF' })
+    await user.click(exportBtn)
+    await user.click(screen.getByRole('button', { name: /Back to report/ }))
     await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Could not export the PDF')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     )
-    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled()
-    error.mockRestore()
+    expect(exportBtn).toHaveFocus()
   })
 
   it('copies the summary as plain text', async () => {

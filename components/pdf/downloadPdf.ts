@@ -23,20 +23,34 @@ export async function downloadPdf(
 }
 
 /**
+ * The report as a PDF file: what Export PDF previews, prints and saves.
+ *
  * Pass the artifact the reviewer sees, with their documentation checkbox
  * overrides applied (`applyDocChecks`); the PDF document runs its own PHI
  * scrub.
  */
+export async function renderArtifactPdf(
+  artifact: PartialPriorAuthArtifact,
+  generatedAt: string = exportDate(),
+): Promise<Blob> {
+  const [{ pdf }, { default: ArtifactPdfDocument }] = await Promise.all([
+    import("@react-pdf/renderer"),
+    import("@/components/pdf/ArtifactPdfDoc"),
+  ]);
+  const document = createElement(ArtifactPdfDocument, {
+    artifact,
+    generatedAt,
+  });
+  return pdf(document as ReactElement<DocumentProps>).toBlob();
+}
+
+/** Renders the report and saves it, named after its title. */
 export async function downloadArtifactPdf(
   artifact: PartialPriorAuthArtifact,
   generatedAt: string = exportDate(),
 ): Promise<void> {
-  const { default: ArtifactPdfDocument } =
-    await import("@/components/pdf/ArtifactPdfDoc");
-  await downloadPdf(
-    createElement(ArtifactPdfDocument, { artifact, generatedAt }),
-    artifactFileName(artifact.title),
-  );
+  const blob = await renderArtifactPdf(artifact, generatedAt);
+  saveBlob(blob, artifactFileName(artifact.title));
 }
 
 /** "December 19, 2026" — the date line the PDF header prints. */
@@ -66,7 +80,8 @@ function kebab(s: string): string {
     .slice(0, 60);
 }
 
-function saveBlob(blob: Blob, fileName: string): void {
+/** Hands `blob` to the browser as a download named `fileName`. */
+export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = window.document.createElement("a");
   a.href = url;
