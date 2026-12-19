@@ -64,6 +64,15 @@ describe('PriorAuthProvider', () => {
     expect(result.current.activeFormTab).toBe('chat')
   })
 
+  it('usePriorAuthUi carries a focus request between tabs until cleared', () => {
+    const { result } = renderHook(() => usePriorAuthUi(), { wrapper })
+    expect(result.current.focusTarget).toBeNull()
+    act(() => result.current.setFocusTarget('patient-history'))
+    expect(result.current.focusTarget).toBe('patient-history')
+    act(() => result.current.setFocusTarget(null))
+    expect(result.current.focusTarget).toBeNull()
+  })
+
   it('composite usePriorAuthContext.resetForm also clears chatInput', () => {
     const { result } = renderHook(() => usePriorAuthContext(), { wrapper })
     act(() => {

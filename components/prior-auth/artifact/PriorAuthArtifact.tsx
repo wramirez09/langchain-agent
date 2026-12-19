@@ -26,7 +26,9 @@ import {
   ArtifactReviewProvider,
 } from "./ArtifactSections";
 import type { ArtifactReview } from "@/lib/priorAuth/review/types";
+import { cleanItems } from "@/lib/priorAuth/reviewItems";
 import { PhiNoticeToast } from "./PhiNoticeToast";
+import { ReportActions } from "./ReportActions";
 
 // Moved to lib so non-client modules (PDF export) can share it; re-exported
 // here so existing imports keep working.
@@ -45,6 +47,9 @@ export function PriorAuthArtifact({
   streaming = false,
   withNav = false,
   messageId,
+  withActions = false,
+  onAskFollowUp,
+  onAddMissingDetails,
 }: {
   raw: string;
   streaming?: boolean;
@@ -55,6 +60,12 @@ export function PriorAuthArtifact({
    * per-message documentation checkbox toggles that flow into the PDF export.
    */
   messageId?: string;
+  /** Output-tab only: Export PDF / Copy Summary / Ask a Follow-up row. */
+  withActions?: boolean;
+  /** Shows "Ask a Follow-up" in the action row. */
+  onAskFollowUp?: () => void;
+  /** Shows "Add Missing Details" in the nav's Determination box. */
+  onAddMissingDetails?: () => void;
 }) {
   const parsed = parseArtifactText(raw);
   // The model can copy a patient's name from the request into any field, so
@@ -115,7 +126,19 @@ export function PriorAuthArtifact({
       {/* Renders nothing; announces `phiNotice` once per run. Mounted inside
           the document so it is torn down with the artifact it belongs to. */}
       <PhiNoticeToast notice={data.phiNotice} messageId={messageId} />
-      <Header data={data} />
+      <Header
+        data={data}
+        actions={
+          withActions ? (
+            <ReportActions
+              artifact={data}
+              messageId={messageId}
+              streaming={streaming}
+              onAskFollowUp={onAskFollowUp}
+            />
+          ) : null
+        }
+      />
       <div className="flex flex-col gap-[18px]">
         {builders.map((b, i) => (
           <React.Fragment key={b.id}>{b.render(i + 1)}</React.Fragment>
@@ -127,8 +150,16 @@ export function PriorAuthArtifact({
   );
 
   const det = data.summary?.determination as Determination | undefined;
+  // Counted only once the stream is done: mid-stream the list is still
+  // growing, and a number that ticks up reads as noise.
+  const missingCount = streaming ? 0 : cleanItems(data.summary?.missingItems).length;
   const body = withNav ? (
-    <ArtifactWithNav navItems={builders.map((b) => ({ id: b.id, nav: b.nav }))} determination={det}>
+    <ArtifactWithNav
+      navItems={builders.map((b) => ({ id: b.id, nav: b.nav }))}
+      determination={det}
+      missingCount={missingCount}
+      onAddMissingDetails={onAddMissingDetails}
+    >
       {doc}
     </ArtifactWithNav>
   ) : (
@@ -148,10 +179,15 @@ export function PriorAuthArtifact({
 function ArtifactWithNav({
   navItems,
   determination,
+  missingCount = 0,
+  onAddMissingDetails,
   children,
 }: {
   navItems: Array<{ id: string; nav: string }>;
   determination?: Determination;
+  /** `summary.missingItems` count; 0 hides the line and the button. */
+  missingCount?: number;
+  onAddMissingDetails?: () => void;
   children: React.ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -232,6 +268,22 @@ function ArtifactWithNav({
             <div className="text-sm font-bold text-primary">
               {DET_SHORT[determination] ?? determination}
             </div>
+            {missingCount > 0 ? (
+              <p className="mt-1.5 text-xs leading-snug text-foreground-soft">
+                {missingCount === 1
+                  ? "1 detail is missing from the request."
+                  : `${missingCount} details are missing from the request.`}
+              </p>
+            ) : null}
+            {missingCount > 0 && onAddMissingDetails ? (
+              <button
+                type="button"
+                onClick={onAddMissingDetails}
+                className="mt-2.5 inline-flex h-8 w-full items-center justify-center rounded-lg border border-border bg-card text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Add Missing Details
+              </button>
+            ) : null}
           </div>
         ) : null}
       </aside>

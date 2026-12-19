@@ -22,6 +22,10 @@ interface PriorAuthOutputPanelProps {
   canSave?: boolean;
   saved?: boolean;
   onSaveQuery?: () => void;
+  /** Report's "Ask a Follow-up": back to the conversation, input focused. */
+  onAskFollowUp?: () => void;
+  /** Determination box's "Add Missing Details": back to the history field. */
+  onAddMissingDetails?: () => void;
 }
 
 export function PriorAuthOutputPanel({
@@ -30,6 +34,8 @@ export function PriorAuthOutputPanel({
   canSave,
   saved,
   onSaveQuery,
+  onAskFollowUp,
+  onAddMissingDetails,
 }: PriorAuthOutputPanelProps) {
   const assistantMessages = messages.filter((m) => m.role === "assistant" && m.content);
 
@@ -115,6 +121,9 @@ export function PriorAuthOutputPanel({
               streaming={isProcessing}
               withNav
               messageId={last.id}
+              withActions
+              onAskFollowUp={onAskFollowUp}
+              onAddMissingDetails={onAddMissingDetails}
             />
           </>
         ) : (

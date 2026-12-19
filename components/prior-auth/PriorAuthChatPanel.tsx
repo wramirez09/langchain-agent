@@ -64,7 +64,15 @@ export function PriorAuthChatPanel({
   onNoteQuery,
 }: PriorAuthChatPanelProps) {
   const { chatInput, setChatInput } = usePriorAuthChat();
-  const { activeFormTab } = usePriorAuthUi();
+  const { activeFormTab, focusTarget, setFocusTarget } = usePriorAuthUi();
+
+  // "Ask a Follow-up" on the Report tab lands here with the input focused.
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusTarget !== "chat-input") return;
+    inputRef.current?.focus();
+    setFocusTarget(null);
+  }, [focusTarget, setFocusTarget]);
 
   // A generation is in flight but the artifact hasn't started streaming yet:
   // the last message is still the user's request (or an intermediate step).
@@ -314,6 +322,8 @@ export function PriorAuthChatPanel({
               <Paperclip className="size-4" strokeWidth={1.75} />
             </button>
             <input
+              ref={inputRef}
+              aria-label="Message the AI assistant"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               placeholder="Type your message or copy and paste in doctors notes"

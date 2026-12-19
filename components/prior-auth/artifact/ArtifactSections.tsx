@@ -298,7 +298,14 @@ const CRIT_TAG: Record<CriterionStatus, { tone: Tone; label: string }> = {
 // Header
 // ---------------------------------------------------------------------------
 
-export function Header({ data }: { data: PartialPriorAuthArtifact }) {
+export function Header({
+  data,
+  actions,
+}: {
+  data: PartialPriorAuthArtifact;
+  /** Report tab only: the action row, placed under the status pills. */
+  actions?: React.ReactNode;
+}) {
   const det = data.summary?.determination as Determination | undefined;
   const detLabel = data.summary?.determinationLabel;
   const primaryCpt =
@@ -338,6 +345,7 @@ export function Header({ data }: { data: PartialPriorAuthArtifact }) {
           </span>
         ) : null}
       </div>
+      {actions}
       {data.phiNotice ? (
         <p className="mt-2.5 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs text-warning">
           {data.phiNotice}
