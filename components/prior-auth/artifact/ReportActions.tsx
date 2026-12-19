@@ -1,49 +1,35 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy, FileDown, MessageSquarePlus } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { useOptionalPriorAuthDocChecks } from "@/components/providers/PriorAuthProvider";
-import { applyDocChecks } from "@/lib/priorAuth/docChecks";
+import { useShowAppView } from "@/components/providers/AppViewContext";
 import { renderSummaryText } from "@/lib/priorAuth/summaryText";
 import type { PartialPriorAuthArtifact } from "@/lib/priorAuth/artifactSchema";
-// Light: the PDF renderer and document load inside it, once it opens.
-import { ExportPreview } from "./ExportPreview";
 import { BTN, PRIMARY, SECONDARY } from "./reportButtons";
 
 /**
- * The report's own actions, under its header on the Report tab: preview and
- * save it as a PDF, copy its summary, or go back to the conversation with a
- * question.
+ * The report's own actions, under its header on the Report tab: open it as a
+ * PDF, copy its summary, or go back to the conversation with a question.
  *
- * `artifact` is the one on screen (already through `redactArtifact`). The
- * PDF gets the reviewer's documentation checkbox overrides, keyed the same
- * way the on-screen checkboxes are, so the file matches what they ticked.
+ * Export PDF opens the app's existing Export view, which previews the latest
+ * report as a PDF (with the reviewer's documentation ticks applied) in the
+ * browser's PDF viewer, where it can be saved or printed. Outside the app
+ * shell there is no Export view to open, so the button isn't shown.
+ *
+ * `artifact` is the one on screen (already through `redactArtifact`).
  */
 export function ReportActions({
   artifact,
-  messageId,
   streaming = false,
   onAskFollowUp,
 }: {
   artifact: PartialPriorAuthArtifact;
-  messageId?: string;
   streaming?: boolean;
   onAskFollowUp?: () => void;
 }) {
-  const docChecks = useOptionalPriorAuthDocChecks();
-  // What the export preview shows, taken when it opens; null while closed.
-  const [exported, setExported] = useState<PartialPriorAuthArtifact | null>(
-    null,
-  );
-  const exportRef = useRef<HTMLButtonElement>(null);
+  const showView = useShowAppView();
   const summary = renderSummaryText(artifact);
-
-  const handleExport = () => {
-    const overrides = messageId ? docChecks?.docChecks[messageId] : undefined;
-    setExported(applyDocChecks(artifact, overrides));
-  };
 
   const handleCopy = async () => {
     try {
@@ -56,17 +42,17 @@ export function ReportActions({
 
   return (
     <div className="mt-3.5 flex flex-wrap items-center gap-2">
-      <button
-        ref={exportRef}
-        type="button"
-        onClick={handleExport}
-        disabled={streaming}
-        aria-haspopup="dialog"
-        className={cn(BTN, PRIMARY)}
-      >
-        <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
-        Export PDF
-      </button>
+      {showView ? (
+        <button
+          type="button"
+          onClick={() => showView("export")}
+          disabled={streaming}
+          className={cn(BTN, PRIMARY)}
+        >
+          <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
+          Export PDF
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={handleCopy}
@@ -87,11 +73,6 @@ export function ReportActions({
           Ask a Follow-up
         </button>
       ) : null}
-      <ExportPreview
-        artifact={exported}
-        onClose={() => setExported(null)}
-        returnFocusRef={exportRef}
-      />
     </div>
   );
 }

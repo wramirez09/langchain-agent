@@ -119,7 +119,6 @@ export function PriorAuthArtifact({
           withActions ? (
             <ReportActions
               artifact={data}
-              messageId={messageId}
               streaming={streaming}
               onAskFollowUp={onAskFollowUp}
             />
