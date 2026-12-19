@@ -12,11 +12,14 @@ const wrapper = ({ children }: any) => (
 )
 
 describe('PriorAuthProvider', () => {
-  it('usePriorAuthForm starts on Medicare with the rest empty', () => {
+  it('usePriorAuthForm starts on Medicare, both history sections open, the rest empty', () => {
     const { result } = renderHook(() => usePriorAuthForm(), { wrapper })
     expect(result.current.formFields.guidelines).toBe('Medicare')
     expect(result.current.formFields.treatment).toBe('')
-    expect(result.current.openAccordions).toEqual([])
+    expect(result.current.openAccordions).toEqual([
+      'patient-history',
+      'relevant-history',
+    ])
   })
 
   it('updateFormField updates only the named slot', () => {
@@ -26,17 +29,21 @@ describe('PriorAuthProvider', () => {
     expect(result.current.formFields.diagnosis).toBe('')
   })
 
-  it('resetForm clears all fields and accordions', () => {
+  it('resetForm clears all fields and reopens both history sections', () => {
     const { result } = renderHook(() => usePriorAuthForm(), { wrapper })
     act(() => {
       result.current.updateFormField('cptCodes', '72148')
       result.current.updateFormField('guidelines', 'Commercial')
-      result.current.setOpenAccordions(['a'])
+      result.current.setOpenAccordions([])
     })
+    expect(result.current.openAccordions).toEqual([])
     act(() => result.current.resetForm())
     expect(result.current.formFields.cptCodes).toBe('')
     expect(result.current.formFields.guidelines).toBe('Medicare')
-    expect(result.current.openAccordions).toEqual([])
+    expect(result.current.openAccordions).toEqual([
+      'patient-history',
+      'relevant-history',
+    ])
   })
 
   it('usePriorAuthChat manages chat state', () => {
