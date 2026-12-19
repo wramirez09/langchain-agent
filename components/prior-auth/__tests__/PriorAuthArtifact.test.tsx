@@ -2,9 +2,6 @@
 jest.mock('@/components/ChatMessageBubble', () => ({
   ChatMessageBubble: ({ message }: any) => <div>{message.content}</div>,
 }))
-jest.mock('@/components/pdf/downloadPdf', () => ({
-  downloadArtifactPdf: jest.fn(),
-}))
 jest.mock('sonner', () => ({
   toast: Object.assign(jest.fn(), {
     success: jest.fn(),
@@ -16,6 +13,7 @@ jest.mock('sonner', () => ({
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PriorAuthArtifact } from '../artifact/PriorAuthArtifact'
+import { AppViewProvider } from '../../providers/AppViewContext'
 import { PriorAuthOutputPanel } from '../PriorAuthOutputPanel'
 import { makeArtifact } from '@/lib/priorAuth/__fixtures__/artifact'
 
@@ -42,9 +40,12 @@ describe('PriorAuthArtifact — nav', () => {
 describe('PriorAuthArtifact — action row', () => {
   it('appears only where asked for', () => {
     const raw = JSON.stringify(makeArtifact())
-    const { rerender } = render(<PriorAuthArtifact raw={raw} />)
-    expect(screen.queryByRole('button', { name: 'Export PDF' })).not.toBeInTheDocument()
-    rerender(<PriorAuthArtifact raw={raw} withActions />)
+    const shell = (ui: React.ReactElement) => (
+      <AppViewProvider value={jest.fn()}>{ui}</AppViewProvider>
+    )
+    const { rerender } = render(shell(<PriorAuthArtifact raw={raw} />))
+    expect(screen.queryByRole('button', { name: 'Copy Summary' })).not.toBeInTheDocument()
+    rerender(shell(<PriorAuthArtifact raw={raw} withActions />))
     expect(screen.getByRole('button', { name: 'Export PDF' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy Summary' })).toBeInTheDocument()
   })
