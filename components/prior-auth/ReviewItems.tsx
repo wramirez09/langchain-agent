@@ -5,17 +5,17 @@ import { cn } from "@/utils/cn";
 import type { ReviewItemState } from "@/lib/priorAuth/reviewItems";
 
 /**
- * Status of the Patient(s) Medical History field, shown on its accordion row
- * so it reads with the row closed: amber while the latest report still asks
- * for details the history does not answer, green once the field has content
- * and nothing is outstanding, nothing for an empty field with no report.
+ * A field's status beside its label: amber "N needed" while the latest
+ * report asks for details the field does not answer yet, green "Added" once
+ * it is done, nothing otherwise. Diagnosis counts the review items; Patient(s)
+ * Medical History shows Added when it has text, readable with its row closed.
  */
-export function HistoryStatusBadge({
+export function StatusBadge({
   outstanding,
-  hasText,
+  done,
 }: {
   outstanding: number;
-  hasText: boolean;
+  done: boolean;
 }) {
   if (outstanding > 0) {
     return (
@@ -25,7 +25,7 @@ export function HistoryStatusBadge({
       </span>
     );
   }
-  if (hasText) {
+  if (done) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/20 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
         <Check size={11} strokeWidth={2.25} aria-hidden="true" />
@@ -37,9 +37,9 @@ export function HistoryStatusBadge({
 }
 
 const CHIP_STYLE: Record<ReviewItemState, string> = {
-  open: "border-primary/25 bg-primary/10 text-primary hover:bg-primary/15",
+  open: "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
   started: "border-primary/40 bg-card text-primary hover:bg-primary/10",
-  done: "border-success/25 bg-success/10 text-success hover:bg-success/15",
+  done: "border-success/25 bg-success/10 text-success hover:bg-success/20",
 };
 
 const CHIP_ICON: Record<ReviewItemState, typeof Plus> = {

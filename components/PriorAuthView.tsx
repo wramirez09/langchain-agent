@@ -16,6 +16,8 @@ import { PriorAuthTabs } from "@/components/prior-auth/PriorAuthTabs";
 import { PriorAuthFormPanel } from "@/components/prior-auth/PriorAuthFormPanel";
 import { PriorAuthChatPanel } from "@/components/prior-auth/PriorAuthChatPanel";
 import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPanel";
+import { FollowUpDialog } from "@/components/prior-auth/FollowUpDialog";
+import { useFollowUpGate } from "@/components/prior-auth/useFollowUpGate";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
 import { serializeQuery } from "@/lib/priorAuth/serializeQuery";
 import { latestMissingItems } from "@/lib/priorAuth/reviewItems";
@@ -255,13 +257,7 @@ export function PriorAuthView({
     if (loadingToast2Ref.current) { clearTimeout(loadingToast2Ref.current); loadingToast2Ref.current = null; }
   }, []);
 
-  const handleGenerateAuth = useCallback(async () => {
-    const hasFormData = Object.values(formFields).some(v => v.trim());
-    if (!hasFormData && !chatInput.trim()) {
-      toast.error("Please fill in at least one field before generating.");
-      return;
-    }
-
+  const sendFormRequest = useCallback(async () => {
     const combined = serializeQuery(formFields, { note: chatInput });
     if (!combined) return;
     const outgoing = deidentify(combined);
@@ -319,8 +315,7 @@ export function PriorAuthView({
     [chat, setIsLoading, setIntermediateStepsLoading, setActiveFormTab],
   );
 
-  const handleChatInputSubmit = useCallback(async (e?: FormEvent) => {
-    e?.preventDefault();
+  const sendChatQuestion = useCallback(async () => {
     if (!chatInput.trim() || chat.isLoading || intermediateStepsLoading) return;
 
     const message = deidentify(chatInput.trim());
@@ -406,8 +401,8 @@ export function PriorAuthView({
   const alreadySaved =
     canSave && savedQueries.some((q) => q.signature === currentSignature);
 
-  const handleSaveQuery = useCallback(async () => {
-    if (!userId || !hasAssistantResponse) return;
+  const saveCurrentQuery = useCallback(async (): Promise<boolean> => {
+    if (!userId || !hasAssistantResponse) return false;
     try {
       const { saveQuery } = await import("@/lib/savedQueries/db");
       const { duplicate } = await saveQuery({
@@ -421,7 +416,7 @@ export function PriorAuthView({
       setPendingSave(false);
       setSavedSheetOpen(false);
       toast.success(duplicate ? "Already saved" : "Query saved");
-      return;
+      return true;
     } catch (error) {
       const { QueryLimitReachedError } = await import("@/lib/savedQueries/db");
       if (error instanceof QueryLimitReachedError) {
@@ -430,13 +425,62 @@ export function PriorAuthView({
         setPendingSave(true);
         setSavedSheetOpen(true);
         toast.info("You've saved the max of 5 — delete one to make room.");
-        return;
+        return false;
       }
       toast.error("Could not save query", {
         description: (error as Error)?.message,
       });
+      return false;
     }
   }, [userId, hasAssistantResponse, lastQueryOrigin, formFields, chat.messages]);
+
+  const handleSaveQuery = useCallback(() => {
+    void saveCurrentQuery();
+  }, [saveCurrentQuery]);
+
+  // A fresh conversation for the follow-up prompt's "start new" choices. The
+  // form and the typed question are left alone: they are what gets sent next.
+  const startNewConversation = useCallback(() => {
+    cancelRestore();
+    chat.setMessages([]);
+    setChatMessages([]);
+    setSourcesForMessages({});
+    setResponseReady(false);
+    setLastQueryOrigin(null);
+  }, [cancelRestore, chat, setChatMessages, setSourcesForMessages, setResponseReady, setLastQueryOrigin]);
+
+  // A new question or request after an answer is a follow-up: hold it until
+  // the user says what happens to the last query.
+  const followUp = useFollowUpGate({
+    conversationId: chat.messages[0]?.id ?? null,
+    hasAnswer: hasAssistantResponse,
+    save: saveCurrentQuery,
+    startNew: startNewConversation,
+  });
+  const gateFollowUp = followUp.gate;
+
+  const handleGenerateAuth = useCallback(() => {
+    // Guidelines is set from the start (it defaults to Medicare) and a State
+    // alone is nothing to screen, so neither counts as a request.
+    const { treatment, cptCodes, diagnosis, patientHistory, relevantHistory } = formFields;
+    const hasRequest = [treatment, cptCodes, diagnosis, patientHistory, relevantHistory].some(
+      (v) => v.trim(),
+    );
+    if (!hasRequest && !chatInput.trim()) {
+      toast.error("Please fill in at least one field before generating.");
+      return;
+    }
+    gateFollowUp("request", sendFormRequest);
+  }, [formFields, chatInput, gateFollowUp, sendFormRequest]);
+
+  const handleChatInputSubmit = useCallback(
+    (e?: FormEvent) => {
+      e?.preventDefault();
+      if (!chatInput.trim() || chat.isLoading || intermediateStepsLoading) return;
+      gateFollowUp("question", sendChatQuestion);
+    },
+    [chatInput, chat.isLoading, intermediateStepsLoading, gateFollowUp, sendChatQuestion],
+  );
 
   const handleReapply = useCallback(
     (saved: SavedQuery) => {
@@ -527,7 +571,7 @@ export function PriorAuthView({
   }, [setFocusTarget, setActiveFormTab]);
 
   const handleAddMissingDetails = useCallback(() => {
-    setFocusTarget("patient-history");
+    setFocusTarget("diagnosis");
     setActiveFormTab("pre-auth");
   }, [setFocusTarget, setActiveFormTab]);
 
@@ -538,6 +582,14 @@ export function PriorAuthView({
       <PriorAuthTabs
         isLayoutSwapped={isLayoutSwapped}
         setIsLayoutSwapped={setIsLayoutSwapped}
+      />
+
+      <FollowUpDialog
+        open={followUp.open}
+        kind={followUp.kind}
+        busy={followUp.busy}
+        onChoose={followUp.choose}
+        onCancel={followUp.cancel}
       />
 
       <SavedQueriesPalette

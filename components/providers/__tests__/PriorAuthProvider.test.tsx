@@ -12,9 +12,10 @@ const wrapper = ({ children }: any) => (
 )
 
 describe('PriorAuthProvider', () => {
-  it('usePriorAuthForm starts with empty defaults', () => {
+  it('usePriorAuthForm starts on Medicare with the rest empty', () => {
     const { result } = renderHook(() => usePriorAuthForm(), { wrapper })
-    expect(result.current.formFields.guidelines).toBe('')
+    expect(result.current.formFields.guidelines).toBe('Medicare')
+    expect(result.current.formFields.treatment).toBe('')
     expect(result.current.openAccordions).toEqual([])
   })
 
@@ -29,10 +30,12 @@ describe('PriorAuthProvider', () => {
     const { result } = renderHook(() => usePriorAuthForm(), { wrapper })
     act(() => {
       result.current.updateFormField('cptCodes', '72148')
+      result.current.updateFormField('guidelines', 'Commercial')
       result.current.setOpenAccordions(['a'])
     })
     act(() => result.current.resetForm())
     expect(result.current.formFields.cptCodes).toBe('')
+    expect(result.current.formFields.guidelines).toBe('Medicare')
     expect(result.current.openAccordions).toEqual([])
   })
 
@@ -67,8 +70,8 @@ describe('PriorAuthProvider', () => {
   it('usePriorAuthUi carries a focus request between tabs until cleared', () => {
     const { result } = renderHook(() => usePriorAuthUi(), { wrapper })
     expect(result.current.focusTarget).toBeNull()
-    act(() => result.current.setFocusTarget('patient-history'))
-    expect(result.current.focusTarget).toBe('patient-history')
+    act(() => result.current.setFocusTarget('diagnosis'))
+    expect(result.current.focusTarget).toBe('diagnosis')
     act(() => result.current.setFocusTarget(null))
     expect(result.current.focusTarget).toBeNull()
   })
