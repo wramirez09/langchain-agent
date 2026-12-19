@@ -1,6 +1,8 @@
 import { type Message } from 'ai'
 import {
   signatureOf,
+  conversationKey,
+  updatedConversation,
   sortPinnedFirst,
   normalizeForSave,
   savedArtifactOf,
@@ -167,5 +169,89 @@ describe('cap constants', () => {
     expect(err).toBeInstanceOf(QueryLimitReachedError)
     expect(err).toBeInstanceOf(Error)
     expect(err.name).toBe('QueryLimitReachedError')
+  })
+})
+
+describe('conversationKey', () => {
+  it("is the first message's id, the same for every snapshot", () => {
+    const first = [msg('user', 'MRI lumbar'), msg('assistant', '{"x":1}')]
+    const grown = [...first, msg('user', 'And with PT?'), msg('assistant', 'Yes.')]
+    expect(conversationKey(first)).toBe('user-MRI lumbar')
+    expect(conversationKey(grown)).toBe(conversationKey(first))
+  })
+
+  it('is undefined for an empty turn or a message without an id', () => {
+    expect(conversationKey([])).toBeUndefined()
+    expect(conversationKey([{ role: 'user', content: 'q' } as Message])).toBeUndefined()
+  })
+})
+
+describe('updatedConversation', () => {
+  const fields = {
+    guidelines: 'Medicare',
+    state: 'Illinois',
+    treatment: 'MRI',
+    cptCodes: '',
+    diagnosis: 'knee pain',
+    patientHistory: '',
+    relevantHistory: '',
+  }
+  const first = [msg('user', 'MRI of the knee'), msg('assistant', ARTIFACT_JSON_EXAMPLE)]
+  const previous: SavedQuery = {
+    id: 'row-1',
+    userId: 'u1',
+    createdAt: 1,
+    updatedAt: 2,
+    title: 'My knee MRI',
+    origin: 'form',
+    formFields: fields,
+    chatMessages: first,
+    artifactJson: ARTIFACT_JSON_EXAMPLE,
+    determination: 'conditional',
+    determinationLabel: 'Conditional',
+    userPreview: 'MRI of the knee',
+    pinned: true,
+    signature: signatureOf(first),
+  }
+
+  it('keeps the row and its title, pin, origin and createdAt; takes the grown turn', () => {
+    const grown = [
+      ...first,
+      msg('user', 'What about the X-ray?'),
+      msg('assistant', ARTIFACT_JSON_EXAMPLE),
+    ]
+    const next = { ...fields, diagnosis: 'knee pain\nX-ray: normal' }
+    const out = updatedConversation(previous, grown, next, 10)
+    expect(out).toMatchObject({
+      id: 'row-1',
+      userId: 'u1',
+      createdAt: 1,
+      updatedAt: 10,
+      title: 'My knee MRI',
+      origin: 'form',
+      pinned: true,
+      formFields: next,
+      signature: signatureOf(grown),
+    })
+    expect(out.chatMessages).toHaveLength(4)
+    expect(out.chatMessages).not.toBe(grown)
+    expect(out.artifactJson).toBeDefined()
+  })
+
+  it('keeps the display fields a plain chat reply does not state, but never the old artifact', () => {
+    const grown = [...first, msg('user', 'Thanks'), msg('assistant', 'You are welcome.')]
+    const out = updatedConversation(previous, grown, fields, 10)
+    expect(out.determination).toBe('conditional')
+    expect(out.determinationLabel).toBe('Conditional')
+    expect(out.userPreview).toBe('MRI of the knee')
+    // A restore writes artifactJson over the last answer when that answer is
+    // not an artifact, so it must not outlive the artifact it came from.
+    expect(out.artifactJson).toBeUndefined()
+  })
+
+  it('does not change the previous record', () => {
+    const snapshot = JSON.parse(JSON.stringify(previous))
+    updatedConversation(previous, [...first, msg('user', 'q2'), msg('assistant', 'a2')], fields, 10)
+    expect(previous).toEqual(snapshot)
   })
 })

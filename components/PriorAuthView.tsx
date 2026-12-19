@@ -401,21 +401,26 @@ export function PriorAuthView({
   const alreadySaved =
     canSave && savedQueries.some((q) => q.signature === currentSignature);
 
-  const saveCurrentQuery = useCallback(async (): Promise<boolean> => {
+  const saveCurrentQuery = useCallback(async (
+    { updateConversation = false }: { updateConversation?: boolean } = {},
+  ): Promise<boolean> => {
     if (!userId || !hasAssistantResponse) return false;
     try {
       const { saveQuery } = await import("@/lib/savedQueries/db");
-      const { duplicate } = await saveQuery({
+      const { duplicate, updated } = await saveQuery({
         userId,
         origin: lastQueryOrigin ?? "chat",
         formFields: { ...formFields },
         chatMessages: chat.messages.map((m) => ({ ...m })),
+        updateConversation,
       });
       // A save (or de-duped no-op) succeeded — clear any pending state and
       // dismiss the sheet if it was opened solely to free a slot.
       setPendingSave(false);
       setSavedSheetOpen(false);
-      toast.success(duplicate ? "Already saved" : "Query saved");
+      toast.success(
+        duplicate ? "Already saved" : updated ? "Saved query updated" : "Query saved",
+      );
       return true;
     } catch (error) {
       const { QueryLimitReachedError } = await import("@/lib/savedQueries/db");
@@ -449,12 +454,17 @@ export function PriorAuthView({
     setLastQueryOrigin(null);
   }, [cancelRestore, chat, setChatMessages, setSourcesForMessages, setResponseReady, setLastQueryOrigin]);
 
-  // A new question or request after an answer is a follow-up: hold it until
-  // the user says what happens to the last query.
+  // Every new question or request after an answer is a follow-up: hold it
+  // until the user says what happens to the last query. Its saves keep one
+  // entry per conversation, so answering the prompt on every follow-up
+  // doesn't fill Saved with snapshots of the same conversation.
+  const saveForFollowUp = useCallback(
+    () => saveCurrentQuery({ updateConversation: true }),
+    [saveCurrentQuery],
+  );
   const followUp = useFollowUpGate({
-    conversationId: chat.messages[0]?.id ?? null,
     hasAnswer: hasAssistantResponse,
-    save: saveCurrentQuery,
+    save: saveForFollowUp,
     startNew: startNewConversation,
   });
   const gateFollowUp = followUp.gate;

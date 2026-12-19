@@ -12,14 +12,14 @@ interface Pending {
 
 interface Options {
   /**
-   * Identifies the conversation: the id of its first message, null when it
-   * is empty. "Save and continue" answers the prompt for the rest of that
-   * conversation, and a new conversation brings the prompt back.
+   * True once the conversation holds an answer. From then on every new query
+   * is a follow-up and gets the prompt, however many came before it.
    */
-  conversationId: string | null;
-  /** True once the conversation holds an answer: only then is a new query a follow-up. */
   hasAnswer: boolean;
-  /** Saves the conversation; false when it was not saved (Saved full, an error). */
+  /**
+   * Saves the conversation, updating its entry in Saved when it already has
+   * one; false when it was not saved (Saved full, an error).
+   */
   save: () => Promise<boolean>;
   /** Clears the conversation without saving. */
   startNew: () => void;
@@ -33,31 +33,26 @@ interface Options {
  *   save-new       save, clear the conversation, then send
  *   delete-new     clear the conversation, then send
  *
+ * The prompt comes back on every follow-up, "Save and continue" included:
+ * each save updates the conversation's one entry in Saved (see `save`).
+ *
  * When the save does not happen (Saved is full and opens so a slot can be
  * freed, or it fails), nothing is sent: the question stays in the box.
  */
-export function useFollowUpGate({
-  conversationId,
-  hasAnswer,
-  save,
-  startNew,
-}: Options) {
+export function useFollowUpGate({ hasAnswer, save, startNew }: Options) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState<FollowUpChoice | null>(null);
-  const [continuedIn, setContinuedIn] = useState<string | null>(null);
-
-  const continued = conversationId !== null && continuedIn === conversationId;
 
   /** Send now, or hold the send behind the prompt when it is a follow-up. */
   const gate = useCallback(
     (kind: FollowUpKind, send: Send) => {
-      if (!hasAnswer || continued) {
+      if (!hasAnswer) {
         void send();
         return;
       }
       setPending({ kind, send });
     },
-    [hasAnswer, continued],
+    [hasAnswer],
   );
 
   const choose = useCallback(
@@ -70,8 +65,7 @@ export function useFollowUpGate({
           setPending(null);
           return;
         }
-        if (choice === "save-continue") setContinuedIn(conversationId);
-        else startNew();
+        if (choice !== "save-continue") startNew();
         setPending(null);
         // Not awaited: a send resolves when the whole answer has streamed.
         void send();
@@ -79,7 +73,7 @@ export function useFollowUpGate({
         setBusy(null);
       }
     },
-    [pending, busy, save, startNew, conversationId],
+    [pending, busy, save, startNew],
   );
 
   const cancel = useCallback(() => {

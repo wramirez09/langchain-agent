@@ -7,7 +7,6 @@ function setup(over: Partial<Props> = {}) {
   const save = jest.fn().mockResolvedValue(true)
   const startNew = jest.fn()
   const initialProps: Props = {
-    conversationId: 'c1',
     hasAnswer: true,
     save,
     startNew,
@@ -35,8 +34,8 @@ describe('useFollowUpGate', () => {
     expect(result.current.kind).toBe('request')
   })
 
-  it('Save and continue saves, sends into the same conversation, and stops asking there', async () => {
-    const { result, save, startNew, rerender, initialProps } = setup()
+  it('Save and continue saves and sends into the same conversation', async () => {
+    const { result, save, startNew } = setup()
     const send = jest.fn()
     act(() => result.current.gate('question', send))
     await act(() => result.current.choose('save-continue'))
@@ -44,18 +43,19 @@ describe('useFollowUpGate', () => {
     expect(startNew).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledTimes(1)
     expect(result.current.open).toBe(false)
+  })
 
-    // The next question in this conversation goes straight through…
-    const next = jest.fn()
-    act(() => result.current.gate('question', next))
-    expect(next).toHaveBeenCalledTimes(1)
-
-    // …and a new conversation brings the prompt back.
-    rerender({ ...initialProps, conversationId: 'c2' })
-    const later = jest.fn()
-    act(() => result.current.gate('question', later))
-    expect(later).not.toHaveBeenCalled()
-    expect(result.current.open).toBe(true)
+  it('asks again on every follow-up, after Save and continue too', async () => {
+    const { result, save } = setup()
+    for (let i = 1; i <= 3; i++) {
+      const send = jest.fn()
+      act(() => result.current.gate('question', send))
+      expect(result.current.open).toBe(true)
+      expect(send).not.toHaveBeenCalled()
+      await act(() => result.current.choose('save-continue'))
+      expect(send).toHaveBeenCalledTimes(1)
+    }
+    expect(save).toHaveBeenCalledTimes(3)
   })
 
   it('Save and start new saves, clears the conversation, then sends', async () => {
