@@ -77,8 +77,8 @@ describe('PriorAuthProvider', () => {
   it('usePriorAuthUi carries a focus request between tabs until cleared', () => {
     const { result } = renderHook(() => usePriorAuthUi(), { wrapper })
     expect(result.current.focusTarget).toBeNull()
-    act(() => result.current.setFocusTarget('diagnosis'))
-    expect(result.current.focusTarget).toBe('diagnosis')
+    act(() => result.current.setFocusTarget('chat-input'))
+    expect(result.current.focusTarget).toBe('chat-input')
     act(() => result.current.setFocusTarget(null))
     expect(result.current.focusTarget).toBeNull()
   })

@@ -580,11 +580,6 @@ export function PriorAuthView({
     setActiveFormTab("chat");
   }, [setFocusTarget, setActiveFormTab]);
 
-  const handleAddMissingDetails = useCallback(() => {
-    setFocusTarget("diagnosis");
-    setActiveFormTab("pre-auth");
-  }, [setFocusTarget, setActiveFormTab]);
-
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <ErrorNotificationManager errors={errors} onRetry={retryError} onDismiss={dismissError} />
@@ -655,7 +650,6 @@ export function PriorAuthView({
             saved={alreadySaved}
             onSaveQuery={handleSaveQuery}
             onAskFollowUp={handleAskFollowUp}
-            onAddMissingDetails={handleAddMissingDetails}
           />
         )}
       </div>

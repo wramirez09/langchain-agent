@@ -8,12 +8,12 @@ import { redactArtifact } from "@/lib/priorAuth/redactArtifact";
 
 /**
  * "What the review asks for": the latest report's `summary.missingItems`,
- * offered back on the Request tab so a clinician can answer them in the
- * Patient(s) Medical History field and re-run the screening.
+ * counted on the Request tab beside Diagnosis ("N needed") until Diagnosis
+ * answers them and the screening is re-run.
  *
  * An item is answered on its own line as `<item>: <detail>`. The status of an
- * item is read back out of the history text rather than stored, so it survives
- * tab switches, saved-query restores and hand edits without any bookkeeping:
+ * item is read back out of the text rather than stored, so it survives tab
+ * switches, saved-query restores and hand edits without any bookkeeping:
  *
  *   open     the item is not in the history yet
  *   started  the item is there but nothing follows it on its line
@@ -89,39 +89,15 @@ export function outstandingReviewItems(
   return items.filter((_, i) => states[i] !== "done");
 }
 
-/** Append `<item>: ` on a new line, ready for the clinician's detail. */
-export function appendReviewItem(history: string, item: string): string {
-  const base = history.replace(/\s+$/, "");
-  const line = `${collapse(item)}: `;
-  return base ? `${base}\n${line}` : line;
-}
-
-/**
- * Caret offset at the end of the first line that belongs to `items[index]`,
- * so a second click on a chip jumps to its line instead of adding a
- * duplicate. Falls back to the end of the text.
- */
-export function reviewItemCaret(
-  history: string,
-  items: readonly string[],
-  index: number,
-): number {
-  const line = ownedLines(history, items).find((l) => l.owner === index);
-  return line ? line.end : history.length;
-}
-
 interface OwnedLine {
   owner: number;
   /** whatever follows the item on its line, minus separators */
   rest: string;
-  /** offset of the line's end in the raw history */
-  end: number;
 }
 
 function ownedLines(history: string, items: readonly string[]): OwnedLine[] {
   const keys = items.map((item) => collapse(item).toLowerCase());
   const out: OwnedLine[] = [];
-  let offset = 0;
   for (const line of history.split("\n")) {
     const norm = collapse(line).toLowerCase();
     let owner = -1;
@@ -139,9 +115,8 @@ function ownedLines(history: string, items: readonly string[]): OwnedLine[] {
       const rest = norm
         .slice(at + keys[owner].length)
         .replace(LEADING_SEPARATORS, "");
-      out.push({ owner, rest, end: offset + line.length });
+      out.push({ owner, rest });
     }
-    offset += line.length + 1;
   }
   return out;
 }

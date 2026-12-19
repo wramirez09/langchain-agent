@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useRef } from "react";
+import React, { useId, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import { Send, LoaderCircle, Info } from "lucide-react";
 import { FIELD_ICONS, type FieldIconKey } from "@/components/prior-auth/fieldIcons";
@@ -12,16 +12,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { GuidelinesToggle } from "@/components/prior-auth/GuidelinesToggle";
-import { ReviewItemChips, StatusBadge } from "@/components/prior-auth/ReviewItems";
+import { StatusBadge } from "@/components/prior-auth/ReviewItems";
 import { cn } from "@/utils/cn";
 import { data as stateData } from "@/app/agents/metaData/states";
 import { ncdOptions } from "@/data/ncdOptions";
 import { type SelectOption } from "@/data/selectOptions";
-import {
-  appendReviewItem,
-  reviewItemCaret,
-  reviewItemStates,
-} from "@/lib/priorAuth/reviewItems";
+import { reviewItemStates } from "@/lib/priorAuth/reviewItems";
 import { usePriorAuthForm, usePriorAuthUi } from "@/components/providers/PriorAuthProvider";
 
 function FieldIcon({ field }: { field: FieldIconKey }) {
@@ -109,21 +105,17 @@ export function PriorAuthFormPanel({
   reviewItems = NO_REVIEW_ITEMS,
 }: PriorAuthFormPanelProps) {
   const { formFields, updateFormField, openAccordions, setOpenAccordions } = usePriorAuthForm();
-  const { activeFormTab, focusTarget, setFocusTarget } = usePriorAuthUi();
+  const { activeFormTab } = usePriorAuthUi();
   // react-select numbers its instances with a module counter, which differs
   // between the server render and hydration. useId is stable across both.
   const selectId = useId();
 
   const patientHistoryRef = useRef<HTMLDivElement>(null);
   const relevantHistoryRef = useRef<HTMLDivElement>(null);
-  const diagnosisRef = useRef<HTMLDivElement>(null);
-  const diagnosisInputRef = useRef<HTMLTextAreaElement>(null);
-  // Caret to restore once a chip's line has landed in the textarea.
-  const pendingCaretRef = useRef<number | null>(null);
-
-  // What the review asks for is answered under Diagnosis: the items define
-  // the condition being screened (how long, what it is not caused by), so
-  // that is where a reviewer looks for them.
+  // How many of the latest review's missing items Diagnosis doesn't answer
+  // yet, shown beside its label. The items define the condition being
+  // screened (how long, what it is not caused by), so they are read against
+  // Diagnosis; the report itself lists them.
   const diagnosis = formFields.diagnosis;
   const reviewStates = useMemo(
     () => reviewItemStates(diagnosis, reviewItems),
@@ -138,45 +130,6 @@ export function PriorAuthFormPanel({
     updateFormField("guidelines", value);
     if (value === "Commercial") updateFormField("state", "");
   };
-
-  const handleReviewItem = (index: number) => {
-    if (reviewStates[index] === "open") {
-      const next = appendReviewItem(diagnosis, reviewItems[index]);
-      pendingCaretRef.current = next.length;
-      updateFormField("diagnosis", next);
-      return;
-    }
-    // Already in the text: jump to its line rather than add it twice.
-    const caret = reviewItemCaret(diagnosis, reviewItems, index);
-    const el = diagnosisInputRef.current;
-    el?.focus();
-    el?.setSelectionRange(caret, caret);
-  };
-
-  // Put the caret after the colon of the line a chip just added. Runs after
-  // the new value is in the DOM; setting it in the click handler would be
-  // undone by the re-render.
-  useEffect(() => {
-    const caret = pendingCaretRef.current;
-    if (caret === null) return;
-    pendingCaretRef.current = null;
-    const el = diagnosisInputRef.current;
-    el?.focus();
-    el?.setSelectionRange(caret, caret);
-  }, [diagnosis]);
-
-  // "Add Missing Details" on the Report tab lands here: bring Diagnosis and
-  // its review items into view and focus it. The timer lets the tab's panels
-  // lay out first; the request is cleared when it runs.
-  useEffect(() => {
-    if (focusTarget !== "diagnosis") return;
-    const timer = setTimeout(() => {
-      diagnosisRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-      diagnosisInputRef.current?.focus({ preventScroll: true });
-      setFocusTarget(null);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [focusTarget, setFocusTarget]);
 
   return (
     <motion.div
@@ -313,7 +266,7 @@ export function PriorAuthFormPanel({
           </div>
         </div>
 
-        <div ref={diagnosisRef}>
+        <div>
           <div className="mb-1.5 flex items-center gap-2">
             <label
               htmlFor={`${selectId}-diagnosis`}
@@ -328,17 +281,10 @@ export function PriorAuthFormPanel({
           </div>
           <Textarea
             id={`${selectId}-diagnosis`}
-            ref={diagnosisInputRef}
             placeholder="knee pain"
             value={formFields.diagnosis}
             className="min-h-[100px] max-h-[200px] resize-y bg-card border-primary/20 text-foreground focus-visible:ring-primary/30"
             onChange={(e) => updateFormField("diagnosis", e.target.value)}
-          />
-          {/* Shown open, under the field, as soon as a report asks for something. */}
-          <ReviewItemChips
-            items={reviewItems}
-            states={reviewStates}
-            onSelect={handleReviewItem}
           />
         </div>
 
