@@ -1,9 +1,3 @@
-const renderArtifactPdf = jest.fn()
-jest.mock('@/components/pdf/downloadPdf', () => ({
-  renderArtifactPdf: (...a: any[]) => renderArtifactPdf(...a),
-  saveBlob: jest.fn(),
-  artifactFileName: () => 'report.pdf',
-}))
 const toastSuccess = jest.fn()
 const toastError = jest.fn()
 jest.mock('sonner', () => ({
@@ -13,13 +7,10 @@ jest.mock('sonner', () => ({
   },
 }))
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReportActions } from '../artifact/ReportActions'
-import {
-  PriorAuthProvider,
-  usePriorAuthDocChecks,
-} from '../../providers/PriorAuthProvider'
+import { AppViewProvider } from '../../providers/AppViewContext'
 import { makeArtifact } from '@/lib/priorAuth/__fixtures__/artifact'
 import { renderSummaryText } from '@/lib/priorAuth/summaryText'
 
@@ -39,63 +30,28 @@ describe('ReportActions', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    // The preview stays on "Preparing the PDF…"; ExportPreview's own tests
-    // cover the rest.
-    renderArtifactPdf.mockReturnValue(new Promise(() => {}))
   })
 
-  it('previews the PDF with the reviewer\u2019s checkbox ticks applied', async () => {
+  it('Export PDF opens the existing Export view', async () => {
     const user = userEvent.setup()
-    function TickXray() {
-      const { setDocCheck } = usePriorAuthDocChecks()
-      return (
-        <button
-          type="button"
-          onClick={() =>
-            setDocCheck('msg-1', 'Prior Imaging::Knee X-ray report, if performed', true)
-          }
-        >
-          tick
-        </button>
-      )
-    }
+    const showView = jest.fn()
     render(
-      <PriorAuthProvider>
-        <TickXray />
-        <ReportActions artifact={artifact} messageId="msg-1" />
-      </PriorAuthProvider>
+      <AppViewProvider value={showView}>
+        <ReportActions artifact={artifact} />
+      </AppViewProvider>
     )
-    await user.click(screen.getByRole('button', { name: 'tick' }))
     await user.click(screen.getByRole('button', { name: 'Export PDF' }))
-
-    expect(screen.getByRole('dialog', { name: 'Export PDF' })).toBeInTheDocument()
-    expect(renderArtifactPdf).toHaveBeenCalledTimes(1)
-    const exported = renderArtifactPdf.mock.calls[0][0]
-    const imaging = exported.requiredDocumentation.find(
-      (g: any) => g.title === 'Prior Imaging'
-    )
-    expect(
-      imaging.items.find((d: any) => d.item.startsWith('Knee X-ray')).provided
-    ).toBe(true)
+    expect(showView).toHaveBeenCalledWith('export')
+    // No preview of its own any more.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('previews as-is outside the provider', async () => {
-    const user = userEvent.setup()
-    render(<ReportActions artifact={artifact} messageId="msg-1" />)
-    await user.click(screen.getByRole('button', { name: 'Export PDF' }))
-    expect(renderArtifactPdf).toHaveBeenCalledWith(artifact)
-  })
-
-  it('Back to report closes the preview, focus back on Export PDF', async () => {
-    const user = userEvent.setup()
+  it('has no Export PDF outside the app shell, where there is no Export view', () => {
     render(<ReportActions artifact={artifact} />)
-    const exportBtn = screen.getByRole('button', { name: 'Export PDF' })
-    await user.click(exportBtn)
-    await user.click(screen.getByRole('button', { name: /Back to report/ }))
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    )
-    expect(exportBtn).toHaveFocus()
+    expect(
+      screen.queryByRole('button', { name: 'Export PDF' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy Summary' })).toBeEnabled()
   })
 
   it('copies the summary as plain text', async () => {
@@ -135,7 +91,9 @@ describe('ReportActions', () => {
 
   it('waits for the report to finish streaming', () => {
     render(
-      <ReportActions artifact={artifact} streaming onAskFollowUp={jest.fn()} />
+      <AppViewProvider value={jest.fn()}>
+        <ReportActions artifact={artifact} streaming onAskFollowUp={jest.fn()} />
+      </AppViewProvider>
     )
     for (const name of ['Export PDF', 'Copy Summary', 'Ask a Follow-up']) {
       expect(screen.getByRole('button', { name })).toBeDisabled()
