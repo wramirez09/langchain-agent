@@ -216,13 +216,56 @@ export function deriveDisplayMeta(
   }
 }
 
+/**
+ * The conversation a saved turn belongs to: the id of its first message.
+ * The AI SDK's ids are random and a conversation keeps its first message
+ * until it is cleared, so every snapshot of one conversation shares this key.
+ */
+export function conversationKey(chatMessages: Message[]): string | undefined {
+  return chatMessages[0]?.id || undefined
+}
+
+/**
+ * `previous` brought up to date with a conversation that has grown since it
+ * was saved. The row keeps its id, title, pin, origin and createdAt. Display
+ * fields the new last answer doesn't state (a plain chat reply) keep their
+ * old values; `artifactJson` never does, because a restore would write it
+ * over that reply.
+ */
+export function updatedConversation(
+  previous: SavedQuery,
+  chatMessages: Message[],
+  formFields: FormFieldsSnapshot,
+  now: number,
+): SavedQuery {
+  const meta = deriveDisplayMeta(chatMessages, formFields)
+  const artifact = savedArtifactOf(chatMessages)
+  return {
+    ...previous,
+    updatedAt: now,
+    formFields,
+    chatMessages: JSON.parse(JSON.stringify(chatMessages)),
+    artifactJson: artifact ? JSON.stringify(artifact) : undefined,
+    determination: meta.determination ?? previous.determination,
+    determinationLabel: meta.determinationLabel ?? previous.determinationLabel,
+    guidelineBasis: meta.guidelineBasis ?? previous.guidelineBasis,
+    userPreview: meta.userPreview ?? previous.userPreview,
+    signature: signatureOf(chatMessages),
+  }
+}
+
 export async function saveQuery(input: {
   userId: string
   origin: QueryOrigin
   formFields: FormFieldsSnapshot
   chatMessages: Message[]
   titleOverride?: string
-}): Promise<{ record: SavedQuery; duplicate: boolean }> {
+  /**
+   * Keep one row per conversation: when an earlier snapshot of this
+   * conversation is saved, bring that row up to date instead of adding one.
+   */
+  updateConversation?: boolean
+}): Promise<{ record: SavedQuery; duplicate: boolean; updated?: boolean }> {
   // Flatten content/parts BEFORE anything else so the stored text, display
   // meta, artifact, and signature all see the complete response.
   const chatMessages = normalizeForSave(input.chatMessages)
@@ -239,6 +282,28 @@ export async function saveQuery(input: {
     const now = Date.now()
     await getDb().savedQueries.update(existing.id, { updatedAt: now })
     return { record: { ...existing, updatedAt: now }, duplicate: true }
+  }
+
+  // Same conversation, grown since it was saved: update its row in place.
+  // Takes no new slot, so it is checked before the cap.
+  const key = input.updateConversation ? conversationKey(chatMessages) : undefined
+  if (key) {
+    const rows = await getDb()
+      .savedQueries.where('userId')
+      .equals(input.userId)
+      .filter((q) => conversationKey(q.chatMessages ?? []) === key)
+      .toArray()
+    const previous = rows.sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    if (previous) {
+      const record = updatedConversation(
+        previous,
+        chatMessages,
+        input.formFields,
+        Date.now(),
+      )
+      await getDb().savedQueries.put(record)
+      return { record, duplicate: false, updated: true }
+    }
   }
 
   // Cap: enforced here so the caller can drive the block-and-replace UX.
