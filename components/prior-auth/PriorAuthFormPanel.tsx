@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { GuidelinesToggle } from "@/components/prior-auth/GuidelinesToggle";
-import { HistoryStatusBadge, ReviewItemChips } from "@/components/prior-auth/ReviewItems";
+import { ReviewItemChips, StatusBadge } from "@/components/prior-auth/ReviewItems";
 import { cn } from "@/utils/cn";
 import { data as stateData } from "@/app/agents/metaData/states";
 import { ncdOptions } from "@/data/ncdOptions";
@@ -92,8 +92,8 @@ interface PriorAuthFormPanelProps {
   onCancel: () => void;
   /**
    * The latest report's missing items (`latestMissingItems`). Offered as
-   * chips under Patient(s) Medical History and counted on its row. Pass `[]`
-   * while a run is in flight.
+   * chips under Diagnosis and counted beside its label. Pass `[]` while a run
+   * is in flight.
    */
   reviewItems?: string[];
 }
@@ -116,16 +116,21 @@ export function PriorAuthFormPanel({
 
   const patientHistoryRef = useRef<HTMLDivElement>(null);
   const relevantHistoryRef = useRef<HTMLDivElement>(null);
-  const historyInputRef = useRef<HTMLTextAreaElement>(null);
+  const diagnosisRef = useRef<HTMLDivElement>(null);
+  const diagnosisInputRef = useRef<HTMLTextAreaElement>(null);
   // Caret to restore once a chip's line has landed in the textarea.
   const pendingCaretRef = useRef<number | null>(null);
 
-  const history = formFields.patientHistory;
+  // What the review asks for is answered under Diagnosis: the items define
+  // the condition being screened (how long, what it is not caused by), so
+  // that is where a reviewer looks for them.
+  const diagnosis = formFields.diagnosis;
   const reviewStates = useMemo(
-    () => reviewItemStates(history, reviewItems),
-    [history, reviewItems],
+    () => reviewItemStates(diagnosis, reviewItems),
+    [diagnosis, reviewItems],
   );
   const outstanding = reviewStates.filter((s) => s !== "done").length;
+  const history = formFields.patientHistory;
   const historyOpen = openAccordions.includes("patient-history");
   const historyPreview = history.replace(/\s+/g, " ").trim();
 
@@ -136,14 +141,14 @@ export function PriorAuthFormPanel({
 
   const handleReviewItem = (index: number) => {
     if (reviewStates[index] === "open") {
-      const next = appendReviewItem(history, reviewItems[index]);
+      const next = appendReviewItem(diagnosis, reviewItems[index]);
       pendingCaretRef.current = next.length;
-      updateFormField("patientHistory", next);
+      updateFormField("diagnosis", next);
       return;
     }
     // Already in the text: jump to its line rather than add it twice.
-    const caret = reviewItemCaret(history, reviewItems, index);
-    const el = historyInputRef.current;
+    const caret = reviewItemCaret(diagnosis, reviewItems, index);
+    const el = diagnosisInputRef.current;
     el?.focus();
     el?.setSelectionRange(caret, caret);
   };
@@ -155,29 +160,23 @@ export function PriorAuthFormPanel({
     const caret = pendingCaretRef.current;
     if (caret === null) return;
     pendingCaretRef.current = null;
-    const el = historyInputRef.current;
+    const el = diagnosisInputRef.current;
     el?.focus();
     el?.setSelectionRange(caret, caret);
-  }, [history]);
+  }, [diagnosis]);
 
-  // "Add Missing Details" on the Report tab lands here: open the history
-  // field, bring it into view and focus it. The timer gives the accordion
-  // its open animation before scrolling; the request is cleared when it runs.
+  // "Add Missing Details" on the Report tab lands here: bring Diagnosis and
+  // its review items into view and focus it. The timer lets the tab's panels
+  // lay out first; the request is cleared when it runs.
   useEffect(() => {
-    if (focusTarget !== "patient-history") return;
-    if (!openAccordions.includes("patient-history")) {
-      setOpenAccordions([...openAccordions, "patient-history"]);
-    }
+    if (focusTarget !== "diagnosis") return;
     const timer = setTimeout(() => {
-      patientHistoryRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-      historyInputRef.current?.focus({ preventScroll: true });
+      diagnosisRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      diagnosisInputRef.current?.focus({ preventScroll: true });
       setFocusTarget(null);
     }, 200);
     return () => clearTimeout(timer);
-    // Runs on the request alone: reacting to openAccordions would re-arm the
-    // timer when the accordion opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusTarget]);
+  }, [focusTarget, setFocusTarget]);
 
   return (
     <motion.div
@@ -314,16 +313,32 @@ export function PriorAuthFormPanel({
           </div>
         </div>
 
-        <div>
-          <label className="flex items-center gap-1.5 text-xs text-foreground-soft mb-1.5">
-            <FieldIcon field="diagnosis" />
-            Diagnosis
-          </label>
+        <div ref={diagnosisRef}>
+          <div className="mb-1.5 flex items-center gap-2">
+            <label
+              htmlFor={`${selectId}-diagnosis`}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-foreground-soft"
+            >
+              <FieldIcon field="diagnosis" />
+              Diagnosis
+            </label>
+            {reviewItems.length > 0 ? (
+              <StatusBadge outstanding={outstanding} done={outstanding === 0} />
+            ) : null}
+          </div>
           <Textarea
+            id={`${selectId}-diagnosis`}
+            ref={diagnosisInputRef}
             placeholder="knee pain"
             value={formFields.diagnosis}
             className="min-h-[100px] max-h-[200px] resize-y bg-card border-primary/20 text-foreground focus-visible:ring-primary/30"
             onChange={(e) => updateFormField("diagnosis", e.target.value)}
+          />
+          {/* Shown open, under the field, as soon as a report asks for something. */}
+          <ReviewItemChips
+            items={reviewItems}
+            states={reviewStates}
+            onSelect={handleReviewItem}
           />
         </div>
 
@@ -363,21 +378,15 @@ export function PriorAuthFormPanel({
                   </span>
                 ) : null}
               </span>
-              <HistoryStatusBadge outstanding={outstanding} hasText={historyPreview.length > 0} />
+              <StatusBadge outstanding={0} done={historyPreview.length > 0} />
             </AccordionTrigger>
             <AccordionContent className="pb-3 pt-0">
               <Textarea
-                ref={historyInputRef}
                 aria-label="Patient(s) Medical History"
                 placeholder="knee swelling for over 3 weeks."
                 value={formFields.patientHistory}
                 className="min-h-[100px] max-h-[200px] resize-y bg-card border-primary/20 text-foreground focus-visible:ring-primary/30"
                 onChange={(e) => updateFormField("patientHistory", e.target.value)}
-              />
-              <ReviewItemChips
-                items={reviewItems}
-                states={reviewStates}
-                onSelect={handleReviewItem}
               />
             </AccordionContent>
           </AccordionItem>

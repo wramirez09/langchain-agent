@@ -45,6 +45,7 @@ import userEvent from '@testing-library/user-event'
 import { PriorAuthFormPanel } from '../PriorAuthFormPanel'
 import {
   PriorAuthProvider,
+  usePriorAuthForm,
   usePriorAuthUi,
 } from '../../providers/PriorAuthProvider'
 
@@ -66,10 +67,11 @@ const baseProps = {
 describe('PriorAuthFormPanel', () => {
   beforeEach(() => jest.clearAllMocks())
 
-  it('Generate is disabled until guidelines is selected', () => {
+  it('starts on Medicare, so Generate is ready', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
+    expect(screen.getByRole('radio', { name: 'Medicare' })).toBeChecked()
     const btn = screen.getByRole('button', { name: /Generate Authorization/i })
-    expect(btn).toBeDisabled()
+    expect(btn).not.toBeDisabled()
   })
 
   it('clicking Cancel calls onCancel', async () => {
@@ -106,27 +108,53 @@ describe('PriorAuthFormPanel', () => {
 })
 
 describe('PriorAuthFormPanel — Guidelines toggle', () => {
-  it('starts with no choice and says what to pick', () => {
+  it('defaults to Medicare and says what it screens against', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
     const group = screen.getByRole('radiogroup', { name: /Guidelines/ })
     expect(group).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Medicare' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Medicare' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Commercial' })).not.toBeChecked()
-    expect(
-      screen.getByText('Choose the coverage rules to screen against.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Uses CMS NCDs and LCDs.')).toBeInTheDocument()
   })
 
   it('names the rule set for the choice made', async () => {
     const user = userEvent.setup()
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
-    await user.click(screen.getByRole('radio', { name: 'Medicare' }))
-    expect(screen.getByRole('radio', { name: 'Medicare' })).toBeChecked()
-    expect(screen.getByText('Uses CMS NCDs and LCDs.')).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Commercial' }))
+    expect(screen.getByRole('radio', { name: 'Commercial' })).toBeChecked()
     expect(
       screen.getByText('Uses private payer medical policies.')
     ).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Medicare' }))
+    expect(screen.getByText('Uses CMS NCDs and LCDs.')).toBeInTheDocument()
+  })
+
+  it('asks for a choice when there is none, as on a restored query', async () => {
+    const user = userEvent.setup()
+    function ClearGuidelines() {
+      const { updateFormField } = usePriorAuthForm()
+      return (
+        <button type="button" onClick={() => updateFormField('guidelines', '')}>
+          clear
+        </button>
+      )
+    }
+    render(
+      wrap(
+        <>
+          <ClearGuidelines />
+          <PriorAuthFormPanel {...baseProps} />
+        </>
+      )
+    )
+    await user.click(screen.getByRole('button', { name: 'clear' }))
+    expect(screen.getByRole('radio', { name: 'Medicare' })).not.toBeChecked()
+    expect(
+      screen.getByText('Choose the coverage rules to screen against.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Generate Authorization/i })
+    ).toBeDisabled()
   })
 
   it('does not select a disabled option', async () => {
@@ -149,39 +177,44 @@ describe('PriorAuthFormPanel — Guidelines toggle', () => {
   })
 })
 
-describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
+describe('PriorAuthFormPanel — what the review asks for, under Diagnosis', () => {
   const items = [
     'Knee pain duration and laterality',
     'X-ray results, if completed',
   ]
 
   beforeAll(() => {
-    // jsdom has no scrollIntoView; the accordion scrolls on open.
+    // jsdom has no scrollIntoView; the accordion and focus requests scroll.
     Element.prototype.scrollIntoView = jest.fn()
   })
 
+  const diagnosisField = () =>
+    screen.getByRole('textbox', { name: 'Diagnosis' }) as HTMLTextAreaElement
   const historyTrigger = () =>
     screen.getByRole('button', { name: /Patient\(s\) Medical History/ })
 
-  it('shows nothing on the row when the field is empty and no report asks', () => {
+  it('shows no status or chips until a report asks for something', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
-    expect(historyTrigger()).not.toHaveTextContent(/needed|Added/)
+    expect(screen.queryByText(/needed/)).not.toBeInTheDocument()
+    expect(screen.queryByText('The review asks for')).not.toBeInTheDocument()
   })
 
-  it('counts what the latest report asks for on the closed row', () => {
+  it('shows the items open under Diagnosis, counted beside its label', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
-    expect(historyTrigger()).toHaveTextContent('2 needed')
+    expect(screen.getByText('2 needed')).toBeInTheDocument()
+    // Open by default: no click needed to see them.
+    expect(screen.getByText('The review asks for')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Knee pain duration and laterality/ })
+    ).toBeInTheDocument()
+    // The history row no longer carries them.
+    expect(historyTrigger()).not.toHaveTextContent(/needed/)
   })
 
   it('adds a chip as a line, leaves the caret after the colon, and counts it once answered', async () => {
     const user = userEvent.setup()
     render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
-    await user.click(historyTrigger())
-
-    const field = screen.getByRole('textbox', {
-      name: 'Patient(s) Medical History',
-    }) as HTMLTextAreaElement
-    expect(screen.getByText('The review asks for')).toBeInTheDocument()
+    const field = diagnosisField()
 
     await user.click(
       screen.getByRole('button', { name: /Knee pain duration and laterality/ })
@@ -190,25 +223,34 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
     expect(field).toHaveFocus()
     expect(field.selectionStart).toBe(field.value.length)
     // Added but unanswered: still counted.
-    expect(historyTrigger()).toHaveTextContent('2 needed')
+    expect(screen.getByText('2 needed')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /Knee pain duration and laterality/ })
     ).toHaveAttribute('data-state', 'started')
 
     await user.type(field, 'right knee, 8 weeks')
-    expect(historyTrigger()).toHaveTextContent('1 needed')
+    expect(screen.getByText('1 needed')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /Knee pain duration and laterality/ })
     ).toHaveAttribute('data-state', 'done')
   })
 
+  it('turns to Added once every item is answered', async () => {
+    const user = userEvent.setup()
+    render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
+    const field = diagnosisField()
+    await user.click(screen.getByRole('button', { name: /Knee pain duration/ }))
+    await user.type(field, 'right, 8 weeks')
+    await user.click(screen.getByRole('button', { name: /X-ray results/ }))
+    await user.type(field, 'negative')
+    expect(screen.queryByText(/needed/)).not.toBeInTheDocument()
+    expect(screen.getByText('Added')).toBeInTheDocument()
+  })
+
   it('jumps to an item already in the text instead of adding it twice', async () => {
     const user = userEvent.setup()
     render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
-    await user.click(historyTrigger())
-    const field = screen.getByRole('textbox', {
-      name: 'Patient(s) Medical History',
-    }) as HTMLTextAreaElement
+    const field = diagnosisField()
 
     await user.click(screen.getByRole('button', { name: /X-ray results/ }))
     await user.type(field, 'negative')
@@ -222,6 +264,50 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
     expect(field.selectionStart).toBe(
       'X-ray results, if completed: negative'.length
     )
+  })
+
+  it('focuses Diagnosis when the Report tab asks for the missing details', async () => {
+    const user = userEvent.setup()
+    function AskForDetails() {
+      const { setFocusTarget, focusTarget } = usePriorAuthUi()
+      return (
+        <button
+          type="button"
+          data-target={String(focusTarget)}
+          onClick={() => setFocusTarget('diagnosis')}
+        >
+          ask
+        </button>
+      )
+    }
+    render(
+      wrap(
+        <>
+          <AskForDetails />
+          <PriorAuthFormPanel {...baseProps} reviewItems={items} />
+        </>
+      )
+    )
+    await user.click(screen.getByRole('button', { name: 'ask' }))
+    await waitFor(() => expect(diagnosisField()).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'ask' })).toHaveAttribute(
+      'data-target',
+      'null'
+    )
+  })
+})
+
+describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = jest.fn()
+  })
+
+  const historyTrigger = () =>
+    screen.getByRole('button', { name: /Patient\(s\) Medical History/ })
+
+  it('shows nothing on the row while the field is empty', () => {
+    render(wrap(<PriorAuthFormPanel {...baseProps} />))
+    expect(historyTrigger()).not.toHaveTextContent(/needed|Added/)
   })
 
   it('shows what is in the field, and Added, on the closed row', async () => {
@@ -239,38 +325,5 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
       'Knee swelling for over 3 weeks.'
     )
     expect(historyTrigger()).toHaveTextContent('Added')
-  })
-
-  it('opens and focuses the field when the Report tab asks for it', async () => {
-    const user = userEvent.setup()
-    function AskForHistory() {
-      const { setFocusTarget, focusTarget } = usePriorAuthUi()
-      return (
-        <button
-          type="button"
-          data-target={String(focusTarget)}
-          onClick={() => setFocusTarget('patient-history')}
-        >
-          ask
-        </button>
-      )
-    }
-    render(
-      wrap(
-        <>
-          <AskForHistory />
-          <PriorAuthFormPanel {...baseProps} reviewItems={items} />
-        </>
-      )
-    )
-    await user.click(screen.getByRole('button', { name: 'ask' }))
-    const field = await screen.findByRole('textbox', {
-      name: 'Patient(s) Medical History',
-    })
-    await waitFor(() => expect(field).toHaveFocus())
-    expect(screen.getByRole('button', { name: 'ask' })).toHaveAttribute(
-      'data-target',
-      'null'
-    )
   })
 })
