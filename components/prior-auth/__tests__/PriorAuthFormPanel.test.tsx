@@ -305,6 +305,20 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
   const historyTrigger = () =>
     screen.getByRole('button', { name: /Patient\(s\) Medical History/ })
 
+  it('starts with both history sections open, fields in view', () => {
+    render(wrap(<PriorAuthFormPanel {...baseProps} />))
+    expect(historyTrigger()).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      screen.getByRole('button', { name: /Relevant Medical History/ })
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      screen.getByRole('textbox', { name: 'Patient(s) Medical History' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('textbox', { name: 'Relevant Medical History' })
+    ).toBeVisible()
+  })
+
   it('shows nothing on the row while the field is empty', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
     expect(historyTrigger()).not.toHaveTextContent(/needed|Added/)
@@ -313,7 +327,6 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
   it('shows what is in the field, and Added, on the closed row', async () => {
     const user = userEvent.setup()
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
-    await user.click(historyTrigger())
     await user.type(
       screen.getByRole('textbox', { name: 'Patient(s) Medical History' }),
       'Knee swelling for over 3 weeks.'
@@ -321,6 +334,7 @@ describe('PriorAuthFormPanel — Patient(s) Medical History', () => {
     // Open: the field itself is visible, so no preview.
     expect(screen.queryByTestId('history-preview')).not.toBeInTheDocument()
     await user.click(historyTrigger())
+    expect(historyTrigger()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByTestId('history-preview')).toHaveTextContent(
       'Knee swelling for over 3 weeks.'
     )

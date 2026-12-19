@@ -42,11 +42,17 @@ const defaultFormFields: FormFields = {
   relevantHistory: "",
 };
 
+// Both history sections in the form panel (its AccordionItem values) start
+// open, so their fields are in view without a click.
+const defaultOpenAccordions: string[] = ["patient-history", "relevant-history"];
+
 const FormContext = createContext<FormContextState | undefined>(undefined);
 
 function FormProvider({ children }: { children: ReactNode }) {
   const [formFields, setFormFields] = useState<FormFields>(defaultFormFields);
-  const [openAccordions, setOpenAccordions] = useState<string[]>([]);
+  const [openAccordions, setOpenAccordions] = useState<string[]>(
+    defaultOpenAccordions,
+  );
 
   const updateFormField = (field: keyof FormFields, value: string) => {
     setFormFields((prev) => ({ ...prev, [field]: value }));
@@ -54,7 +60,7 @@ function FormProvider({ children }: { children: ReactNode }) {
 
   const resetForm = () => {
     setFormFields(defaultFormFields);
-    setOpenAccordions([]);
+    setOpenAccordions(defaultOpenAccordions);
   };
 
   return (

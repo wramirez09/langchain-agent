@@ -400,6 +400,7 @@ export function PriorAuthFormPanel({
             </AccordionTrigger>
             <AccordionContent className="pb-3 pt-0">
               <Textarea
+                aria-label="Relevant Medical History"
                 placeholder="previous knee pain, swelling, etc."
                 value={formFields.relevantHistory}
                 className="min-h-[100px] max-h-[200px] resize-y bg-card border-primary/20 text-foreground focus-visible:ring-primary/30"
