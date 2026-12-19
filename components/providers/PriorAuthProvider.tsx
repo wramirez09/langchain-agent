@@ -221,7 +221,7 @@ type FormTab = "pre-auth" | "chat" | "input" | "output";
  * tab's panels are not mounted yet when the button is clicked; the panel that
  * owns the field consumes the request when it mounts and clears it.
  */
-export type FocusTarget = "diagnosis" | "chat-input";
+export type FocusTarget = "chat-input";
 
 interface UiContextState {
   activeFormTab: FormTab;

@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/utils/cn";
 import { parseArtifactText } from "@/lib/priorAuth/extractArtifact";
 import { redactArtifact } from "@/lib/priorAuth/redactArtifact";
-import type { Determination } from "@/lib/priorAuth/artifactSchema";
 import {
   ARTIFACT_SECTIONS,
   has,
@@ -26,21 +25,12 @@ import {
   ArtifactReviewProvider,
 } from "./ArtifactSections";
 import type { ArtifactReview } from "@/lib/priorAuth/review/types";
-import { cleanItems } from "@/lib/priorAuth/reviewItems";
 import { PhiNoticeToast } from "./PhiNoticeToast";
 import { ReportActions } from "./ReportActions";
 
 // Moved to lib so non-client modules (PDF export) can share it; re-exported
 // here so existing imports keep working.
 export { looksLikeArtifact } from "@/lib/priorAuth/extractArtifact";
-
-const DET_SHORT: Record<Determination, string> = {
-  meets_criteria: "Meets criteria",
-  conditional: "Conditional",
-  more_info_needed: "More info needed",
-  likely_denial: "Likely denial",
-  not_supported: "Not supported",
-};
 
 export function PriorAuthArtifact({
   raw,
@@ -49,7 +39,6 @@ export function PriorAuthArtifact({
   messageId,
   withActions = false,
   onAskFollowUp,
-  onAddMissingDetails,
 }: {
   raw: string;
   streaming?: boolean;
@@ -64,8 +53,6 @@ export function PriorAuthArtifact({
   withActions?: boolean;
   /** Shows "Ask a Follow-up" in the action row. */
   onAskFollowUp?: () => void;
-  /** Shows "Add Missing Details" in the nav's Determination box. */
-  onAddMissingDetails?: () => void;
 }) {
   const parsed = parseArtifactText(raw);
   // The model can copy a patient's name from the request into any field, so
@@ -149,17 +136,8 @@ export function PriorAuthArtifact({
     </div>
   );
 
-  const det = data.summary?.determination as Determination | undefined;
-  // Counted only once the stream is done: mid-stream the list is still
-  // growing, and a number that ticks up reads as noise.
-  const missingCount = streaming ? 0 : cleanItems(data.summary?.missingItems).length;
   const body = withNav ? (
-    <ArtifactWithNav
-      navItems={builders.map((b) => ({ id: b.id, nav: b.nav }))}
-      determination={det}
-      missingCount={missingCount}
-      onAddMissingDetails={onAddMissingDetails}
-    >
+    <ArtifactWithNav navItems={builders.map((b) => ({ id: b.id, nav: b.nav }))}>
       {doc}
     </ArtifactWithNav>
   ) : (
@@ -176,18 +154,13 @@ export function PriorAuthArtifact({
   );
 }
 
+// The determination is on the report itself (its status pill), so the nav
+// carries only the section list.
 function ArtifactWithNav({
   navItems,
-  determination,
-  missingCount = 0,
-  onAddMissingDetails,
   children,
 }: {
   navItems: Array<{ id: string; nav: string }>;
-  determination?: Determination;
-  /** `summary.missingItems` count; 0 hides the line and the button. */
-  missingCount?: number;
-  onAddMissingDetails?: () => void;
   children: React.ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -262,30 +235,6 @@ function ArtifactWithNav({
             );
           })}
         </nav>
-        {determination ? (
-          <div className="mt-4 rounded-[11px] border border-primary/20 bg-primary/10 px-3.5 py-3">
-            <div className="mb-1 text-xs text-muted-foreground">Determination</div>
-            <div className="text-sm font-bold text-primary">
-              {DET_SHORT[determination] ?? determination}
-            </div>
-            {missingCount > 0 ? (
-              <p className="mt-1.5 text-xs leading-snug text-foreground-soft">
-                {missingCount === 1
-                  ? "1 detail is missing from the request."
-                  : `${missingCount} details are missing from the request.`}
-              </p>
-            ) : null}
-            {missingCount > 0 && onAddMissingDetails ? (
-              <button
-                type="button"
-                onClick={onAddMissingDetails}
-                className="mt-2.5 inline-flex h-8 w-full items-center justify-center rounded-lg border border-border bg-card text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Add Missing Details
-              </button>
-            ) : null}
-          </div>
-        ) : null}
       </aside>
       {children}
     </div>

@@ -1,9 +1,7 @@
 import {
-  appendReviewItem,
   cleanItems,
   latestMissingItems,
   outstandingReviewItems,
-  reviewItemCaret,
   reviewItemStates,
 } from '../reviewItems'
 import { ARTIFACT_JSON_EXAMPLE } from '../artifactSchema'
@@ -181,34 +179,5 @@ describe('outstandingReviewItems', () => {
         'Exam findings',
       ])
     ).toEqual(['X-ray results', 'Exam findings'])
-  })
-})
-
-describe('appendReviewItem', () => {
-  it('starts the field with the item when it is empty', () => {
-    expect(appendReviewItem('', 'Pain duration')).toBe('Pain duration: ')
-    expect(appendReviewItem('  \n', 'Pain duration')).toBe('Pain duration: ')
-  })
-
-  it('adds the item on a new line after trimming trailing space', () => {
-    expect(appendReviewItem('Swelling for 3 weeks.  \n', '  Pain   duration ')).toBe(
-      'Swelling for 3 weeks.\nPain duration: '
-    )
-  })
-})
-
-describe('reviewItemCaret', () => {
-  const items = ['Pain duration', 'X-ray results']
-  const text = 'Swelling.\nPain duration: 8 weeks\nX-ray results: '
-
-  it('points at the end of the line that holds the item', () => {
-    expect(reviewItemCaret(text, items, 0)).toBe(
-      'Swelling.\nPain duration: 8 weeks'.length
-    )
-    expect(reviewItemCaret(text, items, 1)).toBe(text.length)
-  })
-
-  it('falls back to the end of the text', () => {
-    expect(reviewItemCaret('Swelling.', items, 0)).toBe('Swelling.'.length)
   })
 })

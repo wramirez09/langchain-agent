@@ -40,13 +40,12 @@ jest.mock('react-select/creatable', () => ({
 }))
 jest.mock('@/data/ncdOptions', () => ({ ncdOptions: [] }))
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PriorAuthFormPanel } from '../PriorAuthFormPanel'
 import {
   PriorAuthProvider,
   usePriorAuthForm,
-  usePriorAuthUi,
 } from '../../providers/PriorAuthProvider'
 
 const wrap = (ui: React.ReactNode) => (
@@ -177,123 +176,45 @@ describe('PriorAuthFormPanel — Guidelines toggle', () => {
   })
 })
 
-describe('PriorAuthFormPanel — what the review asks for, under Diagnosis', () => {
+describe('PriorAuthFormPanel — what the review asks for, counted beside Diagnosis', () => {
   const items = [
     'Knee pain duration and laterality',
     'X-ray results, if completed',
   ]
-
-  beforeAll(() => {
-    // jsdom has no scrollIntoView; the accordion and focus requests scroll.
-    Element.prototype.scrollIntoView = jest.fn()
-  })
 
   const diagnosisField = () =>
     screen.getByRole('textbox', { name: 'Diagnosis' }) as HTMLTextAreaElement
   const historyTrigger = () =>
     screen.getByRole('button', { name: /Patient\(s\) Medical History/ })
 
-  it('shows no status or chips until a report asks for something', () => {
+  it('shows no status until a report asks for something', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} />))
     expect(screen.queryByText(/needed/)).not.toBeInTheDocument()
-    expect(screen.queryByText('The review asks for')).not.toBeInTheDocument()
   })
 
-  it('shows the items open under Diagnosis, counted beside its label', () => {
+  it('counts the items beside the Diagnosis label, with no chips', () => {
     render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
     expect(screen.getByText('2 needed')).toBeInTheDocument()
-    // Open by default: no click needed to see them.
-    expect(screen.getByText('The review asks for')).toBeInTheDocument()
+    expect(screen.queryByText('The review asks for')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /Knee pain duration and laterality/ })
-    ).toBeInTheDocument()
-    // The history row no longer carries them.
+      screen.queryByRole('button', { name: /Knee pain duration/ })
+    ).not.toBeInTheDocument()
+    // The history row doesn't carry the count.
     expect(historyTrigger()).not.toHaveTextContent(/needed/)
   })
 
-  it('adds a chip as a line, leaves the caret after the colon, and counts it once answered', async () => {
+  it('counts an item answered on its own line in Diagnosis, then Added', async () => {
     const user = userEvent.setup()
     render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
     const field = diagnosisField()
-
-    await user.click(
-      screen.getByRole('button', { name: /Knee pain duration and laterality/ })
-    )
-    expect(field.value).toBe('Knee pain duration and laterality: ')
-    expect(field).toHaveFocus()
-    expect(field.selectionStart).toBe(field.value.length)
-    // Added but unanswered: still counted.
+    // A label alone doesn't answer the item.
+    await user.type(field, 'Knee pain duration and laterality: ')
     expect(screen.getByText('2 needed')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Knee pain duration and laterality/ })
-    ).toHaveAttribute('data-state', 'started')
-
-    await user.type(field, 'right knee, 8 weeks')
-    expect(screen.getByText('1 needed')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Knee pain duration and laterality/ })
-    ).toHaveAttribute('data-state', 'done')
-  })
-
-  it('turns to Added once every item is answered', async () => {
-    const user = userEvent.setup()
-    render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
-    const field = diagnosisField()
-    await user.click(screen.getByRole('button', { name: /Knee pain duration/ }))
     await user.type(field, 'right, 8 weeks')
-    await user.click(screen.getByRole('button', { name: /X-ray results/ }))
-    await user.type(field, 'negative')
+    expect(screen.getByText('1 needed')).toBeInTheDocument()
+    await user.type(field, '{Enter}X-ray results, if completed: negative')
     expect(screen.queryByText(/needed/)).not.toBeInTheDocument()
     expect(screen.getByText('Added')).toBeInTheDocument()
-  })
-
-  it('jumps to an item already in the text instead of adding it twice', async () => {
-    const user = userEvent.setup()
-    render(wrap(<PriorAuthFormPanel {...baseProps} reviewItems={items} />))
-    const field = diagnosisField()
-
-    await user.click(screen.getByRole('button', { name: /X-ray results/ }))
-    await user.type(field, 'negative')
-    await user.click(screen.getByRole('button', { name: /Knee pain duration/ }))
-    const before = field.value
-    // Move the caret away, then ask for the first line again.
-    field.setSelectionRange(0, 0)
-    await user.click(screen.getByRole('button', { name: /X-ray results/ }))
-    expect(field.value).toBe(before)
-    expect(field).toHaveFocus()
-    expect(field.selectionStart).toBe(
-      'X-ray results, if completed: negative'.length
-    )
-  })
-
-  it('focuses Diagnosis when the Report tab asks for the missing details', async () => {
-    const user = userEvent.setup()
-    function AskForDetails() {
-      const { setFocusTarget, focusTarget } = usePriorAuthUi()
-      return (
-        <button
-          type="button"
-          data-target={String(focusTarget)}
-          onClick={() => setFocusTarget('diagnosis')}
-        >
-          ask
-        </button>
-      )
-    }
-    render(
-      wrap(
-        <>
-          <AskForDetails />
-          <PriorAuthFormPanel {...baseProps} reviewItems={items} />
-        </>
-      )
-    )
-    await user.click(screen.getByRole('button', { name: 'ask' }))
-    await waitFor(() => expect(diagnosisField()).toHaveFocus())
-    expect(screen.getByRole('button', { name: 'ask' })).toHaveAttribute(
-      'data-target',
-      'null'
-    )
   })
 })
 
