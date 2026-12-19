@@ -292,7 +292,7 @@ export function PriorAuthView({
    * stamp -- so the transcript, the saved-query restore and the artifact all
    * behave identically whether the request was typed or attached.
    */
-  const handleNoteQuery = useCallback(
+  const sendNoteQuery = useCallback(
     async (query: string) => {
       if (!query.trim()) return;
       setIsLoading(true);
@@ -468,6 +468,17 @@ export function PriorAuthView({
     startNew: startNewConversation,
   });
   const gateFollowUp = followUp.gate;
+
+  // An attached note is a request like the form's, so after an answer it
+  // gets the same prompt. Cancel drops the extracted query; the note can be
+  // attached again.
+  const handleNoteQuery = useCallback(
+    (query: string) => {
+      if (!query.trim()) return;
+      gateFollowUp("request", () => sendNoteQuery(query));
+    },
+    [gateFollowUp, sendNoteQuery],
+  );
 
   const handleGenerateAuth = useCallback(() => {
     // Guidelines is set from the start (it defaults to Medicare) and a State
