@@ -208,6 +208,14 @@ export function useOptionalPriorAuthDocChecks() {
 
 type FormTab = "pre-auth" | "chat" | "input" | "output";
 
+/**
+ * A field another tab asked to bring into view. The Report tab's actions
+ * switch tabs and then need a control on the Request tab focused, but that
+ * tab's panels are not mounted yet when the button is clicked; the panel that
+ * owns the field consumes the request when it mounts and clears it.
+ */
+export type FocusTarget = "patient-history" | "chat-input";
+
 interface UiContextState {
   activeFormTab: FormTab;
   setActiveFormTab: (tab: FormTab) => void;
@@ -215,6 +223,8 @@ interface UiContextState {
   // sidebar's "Saved" item can open the palette from outside the view tree.
   savedSheetOpen: boolean;
   setSavedSheetOpen: (open: boolean) => void;
+  focusTarget: FocusTarget | null;
+  setFocusTarget: (target: FocusTarget | null) => void;
 }
 
 const UiContext = createContext<UiContextState | undefined>(undefined);
@@ -222,9 +232,17 @@ const UiContext = createContext<UiContextState | undefined>(undefined);
 function UiProvider({ children }: { children: ReactNode }) {
   const [activeFormTab, setActiveFormTab] = useState<FormTab>("pre-auth");
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   return (
     <UiContext.Provider
-      value={{ activeFormTab, setActiveFormTab, savedSheetOpen, setSavedSheetOpen }}
+      value={{
+        activeFormTab,
+        setActiveFormTab,
+        savedSheetOpen,
+        setSavedSheetOpen,
+        focusTarget,
+        setFocusTarget,
+      }}
     >
       {children}
     </UiContext.Provider>

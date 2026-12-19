@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useRef } from "react";
+import React, { useEffect, useId, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import { Send, LoaderCircle, Info } from "lucide-react";
 import { FIELD_ICONS, type FieldIconKey } from "@/components/prior-auth/fieldIcons";
@@ -11,10 +11,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { GuidelinesToggle } from "@/components/prior-auth/GuidelinesToggle";
+import { HistoryStatusBadge, ReviewItemChips } from "@/components/prior-auth/ReviewItems";
 import { cn } from "@/utils/cn";
 import { data as stateData } from "@/app/agents/metaData/states";
 import { ncdOptions } from "@/data/ncdOptions";
 import { type SelectOption } from "@/data/selectOptions";
+import {
+  appendReviewItem,
+  reviewItemCaret,
+  reviewItemStates,
+} from "@/lib/priorAuth/reviewItems";
 import { usePriorAuthForm, usePriorAuthUi } from "@/components/providers/PriorAuthProvider";
 
 function FieldIcon({ field }: { field: FieldIconKey }) {
@@ -83,7 +90,15 @@ interface PriorAuthFormPanelProps {
   isLayoutSwapped: boolean;
   onGenerate: () => void;
   onCancel: () => void;
+  /**
+   * The latest report's missing items (`latestMissingItems`). Offered as
+   * chips under Patient(s) Medical History and counted on its row. Pass `[]`
+   * while a run is in flight.
+   */
+  reviewItems?: string[];
 }
+
+const NO_REVIEW_ITEMS: string[] = [];
 
 export function PriorAuthFormPanel({
   guidelinesOptions,
@@ -91,20 +106,78 @@ export function PriorAuthFormPanel({
   isLayoutSwapped,
   onGenerate,
   onCancel,
+  reviewItems = NO_REVIEW_ITEMS,
 }: PriorAuthFormPanelProps) {
   const { formFields, updateFormField, openAccordions, setOpenAccordions } = usePriorAuthForm();
-  const { activeFormTab } = usePriorAuthUi();
+  const { activeFormTab, focusTarget, setFocusTarget } = usePriorAuthUi();
   // react-select numbers its instances with a module counter, which differs
   // between the server render and hydration. useId is stable across both.
   const selectId = useId();
 
   const patientHistoryRef = useRef<HTMLDivElement>(null);
   const relevantHistoryRef = useRef<HTMLDivElement>(null);
+  const historyInputRef = useRef<HTMLTextAreaElement>(null);
+  // Caret to restore once a chip's line has landed in the textarea.
+  const pendingCaretRef = useRef<number | null>(null);
+
+  const history = formFields.patientHistory;
+  const reviewStates = useMemo(
+    () => reviewItemStates(history, reviewItems),
+    [history, reviewItems],
+  );
+  const outstanding = reviewStates.filter((s) => s !== "done").length;
+  const historyOpen = openAccordions.includes("patient-history");
+  const historyPreview = history.replace(/\s+/g, " ").trim();
 
   const handleGuidelinesChange = (value: string) => {
     updateFormField("guidelines", value);
     if (value === "Commercial") updateFormField("state", "");
   };
+
+  const handleReviewItem = (index: number) => {
+    if (reviewStates[index] === "open") {
+      const next = appendReviewItem(history, reviewItems[index]);
+      pendingCaretRef.current = next.length;
+      updateFormField("patientHistory", next);
+      return;
+    }
+    // Already in the text: jump to its line rather than add it twice.
+    const caret = reviewItemCaret(history, reviewItems, index);
+    const el = historyInputRef.current;
+    el?.focus();
+    el?.setSelectionRange(caret, caret);
+  };
+
+  // Put the caret after the colon of the line a chip just added. Runs after
+  // the new value is in the DOM; setting it in the click handler would be
+  // undone by the re-render.
+  useEffect(() => {
+    const caret = pendingCaretRef.current;
+    if (caret === null) return;
+    pendingCaretRef.current = null;
+    const el = historyInputRef.current;
+    el?.focus();
+    el?.setSelectionRange(caret, caret);
+  }, [history]);
+
+  // "Add Missing Details" on the Report tab lands here: open the history
+  // field, bring it into view and focus it. The timer gives the accordion
+  // its open animation before scrolling; the request is cleared when it runs.
+  useEffect(() => {
+    if (focusTarget !== "patient-history") return;
+    if (!openAccordions.includes("patient-history")) {
+      setOpenAccordions([...openAccordions, "patient-history"]);
+    }
+    const timer = setTimeout(() => {
+      patientHistoryRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      historyInputRef.current?.focus({ preventScroll: true });
+      setFocusTarget(null);
+    }, 200);
+    return () => clearTimeout(timer);
+    // Runs on the request alone: reacting to openAccordions would re-arm the
+    // timer when the accordion opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTarget]);
 
   return (
     <motion.div
@@ -121,12 +194,18 @@ export function PriorAuthFormPanel({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-4 pt-2 space-y-5">
-        {/* Two columns only from lg (desktop). This grid lives inside a
-            ~30%-width panel; any narrower and the selects truncate to
-            "Select." */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {/* Two columns only from xl. The Guidelines toggle shows both choices
+            side by side and needs ~185px; at lg this ~30%-width panel gives
+            each column ~145px, which would clip "Commercial". */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           <div>
-            <label className="flex items-center gap-1.5 text-xs text-foreground-soft mb-1.5">
+            {/* A div, not a label: the radiogroup takes its name from this
+                id, and a <label> would forward clicks on the text to the
+                tooltip button, its only labelable descendant. */}
+            <div
+              id={`${selectId}-guidelines-label`}
+              className="flex items-center gap-1.5 text-xs text-foreground-soft mb-1.5"
+            >
               <FieldIcon field="guidelines" />
               Guidelines
               <TooltipProvider delayDuration={150}>
@@ -158,16 +237,12 @@ export function PriorAuthFormPanel({
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-            </label>
-            <Select
-              isClearable
+            </div>
+            <GuidelinesToggle
               options={guidelinesOptions}
-              value={guidelinesOptions.find(opt => opt.value === formFields.guidelines) || null}
-              onChange={(v) => handleGuidelinesChange(v?.value ?? "")}
-              instanceId={`${selectId}-guidelines`}
-              placeholder="medicare or commercial"
-              classNamePrefix="react-select"
-              styles={selectStyles}
+              value={formFields.guidelines}
+              onChange={handleGuidelinesChange}
+              labelledBy={`${selectId}-guidelines-label`}
             />
           </div>
           <div>
@@ -269,18 +344,40 @@ export function PriorAuthFormPanel({
           }}
         >
           <AccordionItem value="patient-history" className="border border-border rounded-lg px-3 py-0" ref={patientHistoryRef}>
-            <AccordionTrigger className="hover:no-underline py-3 text-xs font-semibold text-foreground">
-              <span className="flex items-center gap-1.5">
-                <FieldIcon field="history" />
-                Patient(s) Medical History
+            <AccordionTrigger className="hover:no-underline py-3 gap-2 min-w-0 text-xs font-semibold text-foreground">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-1.5">
+                  <FieldIcon field="history" />
+                  Patient(s) Medical History
+                </span>
+                {/* What's in the field, readable with the row closed. The
+                    trigger's min-w-0 is what lets this truncate: without it
+                    the button refuses to shrink below the text's width and
+                    pushes the status badge out of the card. */}
+                {!historyOpen && historyPreview ? (
+                  <span
+                    data-testid="history-preview"
+                    className="block truncate pl-[19px] text-[11.5px] font-normal text-muted-foreground"
+                  >
+                    {historyPreview}
+                  </span>
+                ) : null}
               </span>
+              <HistoryStatusBadge outstanding={outstanding} hasText={historyPreview.length > 0} />
             </AccordionTrigger>
             <AccordionContent className="pb-3 pt-0">
               <Textarea
+                ref={historyInputRef}
+                aria-label="Patient(s) Medical History"
                 placeholder="knee swelling for over 3 weeks."
                 value={formFields.patientHistory}
                 className="min-h-[100px] max-h-[200px] resize-y bg-card border-primary/20 text-foreground focus-visible:ring-primary/30"
                 onChange={(e) => updateFormField("patientHistory", e.target.value)}
+              />
+              <ReviewItemChips
+                items={reviewItems}
+                states={reviewStates}
+                onSelect={handleReviewItem}
               />
             </AccordionContent>
           </AccordionItem>

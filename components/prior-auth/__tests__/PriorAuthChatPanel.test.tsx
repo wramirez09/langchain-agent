@@ -25,7 +25,10 @@ jest.mock("framer-motion", () => ({
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PriorAuthChatPanel } from "../PriorAuthChatPanel";
-import { PriorAuthProvider } from "../../providers/PriorAuthProvider";
+import {
+  PriorAuthProvider,
+  usePriorAuthUi,
+} from "../../providers/PriorAuthProvider";
 import { __resetHipaaCheckToasts } from "../artifact/HipaaCheckToast";
 
 const wrap = (ui: React.ReactNode) => (
@@ -195,6 +198,38 @@ describe("PriorAuthChatPanel", () => {
     await user.type(screen.getByPlaceholderText(/Type your message/), "hello");
     await user.click(screen.getByRole("button", { name: "" }));
     expect(onSubmit).toHaveBeenCalled();
+  });
+
+  it("focuses the message box when the Report tab asks for a follow-up", async () => {
+    const user = userEvent.setup();
+    function AskFollowUp() {
+      const { setFocusTarget, focusTarget } = usePriorAuthUi();
+      return (
+        <button
+          type="button"
+          data-target={String(focusTarget)}
+          onClick={() => setFocusTarget("chat-input")}
+        >
+          ask
+        </button>
+      );
+    }
+    render(
+      wrap(
+        <>
+          <AskFollowUp />
+          <PriorAuthChatPanel {...baseProps} />
+        </>,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "ask" }));
+    expect(
+      screen.getByRole("textbox", { name: "Message the AI assistant" }),
+    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "ask" })).toHaveAttribute(
+      "data-target",
+      "null",
+    );
   });
 
   it("button calls onStop when processing", async () => {

@@ -18,6 +18,7 @@ import { PriorAuthChatPanel } from "@/components/prior-auth/PriorAuthChatPanel";
 import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPanel";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
 import { serializeQuery } from "@/lib/priorAuth/serializeQuery";
+import { latestMissingItems } from "@/lib/priorAuth/reviewItems";
 import { redactOutgoing } from "@/lib/phi/outgoing";
 import { redactionReceipt } from "@/lib/phi/redact";
 import { SavedQueriesPalette } from "@/components/saved-queries/SavedQueriesPalette";
@@ -39,6 +40,8 @@ function deidentify(text: string): string {
   if (result.total > 0) toast.info(redactionReceipt(result, "your request"));
   return out;
 }
+
+const NO_REVIEW_ITEMS: string[] = [];
 
 interface PriorAuthViewProps {
   pendingMessage?: string | null;
@@ -71,6 +74,7 @@ export function PriorAuthView({
     setActiveFormTab,
     savedSheetOpen,
     setSavedSheetOpen,
+    setFocusTarget,
   } = usePriorAuthUi();
   const userId = useCurrentUserId();
 
@@ -506,6 +510,27 @@ export function PriorAuthView({
 
   const isProcessing = chat.isLoading || intermediateStepsLoading || isLoading;
 
+  // What the latest report asks for, offered back under Patient(s) Medical
+  // History. Empty while a run is in flight: a newer report is on its way, and
+  // re-parsing the artifact on every streamed token is wasted work.
+  const reviewItems = useMemo(
+    () => (isProcessing ? NO_REVIEW_ITEMS : latestMissingItems(chat.messages)),
+    [isProcessing, chat.messages],
+  );
+
+  // Report tab → Request tab. The target panel is not mounted yet, so the
+  // focus request rides in context and the panel consumes it on mount.
+  // "chat" is the conversation on phones and the Request tab on desktop.
+  const handleAskFollowUp = useCallback(() => {
+    setFocusTarget("chat-input");
+    setActiveFormTab("chat");
+  }, [setFocusTarget, setActiveFormTab]);
+
+  const handleAddMissingDetails = useCallback(() => {
+    setFocusTarget("patient-history");
+    setActiveFormTab("pre-auth");
+  }, [setFocusTarget, setActiveFormTab]);
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <ErrorNotificationManager errors={errors} onRetry={retryError} onDismiss={dismissError} />
@@ -540,6 +565,7 @@ export function PriorAuthView({
                 isLayoutSwapped={isLayoutSwapped}
                 onGenerate={handleGenerateAuth}
                 onCancel={isProcessing ? handleStop : clearChat}
+                reviewItems={reviewItems}
               />
               <PriorAuthChatPanel
                 messages={chat.messages}
@@ -566,6 +592,8 @@ export function PriorAuthView({
             canSave={canSave}
             saved={alreadySaved}
             onSaveQuery={handleSaveQuery}
+            onAskFollowUp={handleAskFollowUp}
+            onAddMissingDetails={handleAddMissingDetails}
           />
         )}
       </div>
