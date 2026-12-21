@@ -22,14 +22,7 @@ import { usePriorAuthForm, usePriorAuthUi } from "@/components/providers/PriorAu
 
 function FieldIcon({ field }: { field: FieldIconKey }) {
   const { Icon, color } = FIELD_ICONS[field];
-  return (
-    <Icon
-      size={13}
-      strokeWidth={1}
-      className="field-icon"
-      style={{ "--field-icon": color } as React.CSSProperties}
-    />
-  );
+  return <Icon size={13} color={color} strokeWidth={1} />;
 }
 
 const stateOptions = stateData.map((s) => ({ value: s.description, label: s.description }));
