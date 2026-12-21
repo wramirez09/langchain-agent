@@ -17,6 +17,10 @@ jest.mock('@/lib/supabaseAdmin', () => ({
 }))
 
 jest.mock('@/lib/usage', () => ({ reportUsage: jest.fn().mockResolvedValue(undefined) }))
+const classifyMock = jest.fn()
+jest.mock('@/lib/billing/entitlement', () => ({
+  classifyRun: (...a: any[]) => classifyMock(...a),
+}))
 jest.mock('@/lib/error-tracking', () => ({
   errorTracker: { trackError: jest.fn(() => ({ id: 'err_test' })) },
 }))
@@ -111,5 +115,46 @@ describe('runAgent — server-side PHI redaction', () => {
     // Counts only -- the log line must not carry the removed text.
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/john|wayne/i)
     warn.mockRestore()
+  })
+})
+
+describe('runAgent — usage tags for the free-plan count', () => {
+  const { reportUsage } = jest.requireMock('@/lib/usage') as { reportUsage: jest.Mock }
+
+  beforeEach(() => {
+    reportUsage.mockClear()
+    classifyMock.mockReset()
+    invokeMock.mockResolvedValue({
+      messages: [
+        { _getType: () => 'human', content: 'hello' },
+        { _getType: () => 'ai', content: 'the answer' },
+      ],
+    })
+  })
+
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+
+  it('meters every run and tags its conversation and follow-up status', async () => {
+    classifyMock.mockResolvedValue({ conversation: 'conv1', followup: true })
+    const params = { ...baseParams(), identity: { userId: 'u1', source: 'mobile' } } as any
+    await runAgent(params)
+    await flush()
+    // Classified from the request as sent: the same input the quota gate saw.
+    expect(classifyMock).toHaveBeenCalledWith('u1', params.messages)
+    expect(reportUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        usageType: 'orchestrator',
+        metadata: { conversation: 'conv1', followup: true },
+      }),
+    )
+  })
+
+  it('still meters, untagged, when classification fails', async () => {
+    classifyMock.mockRejectedValue(new Error('db down'))
+    await runAgent({ ...baseParams(), identity: { userId: 'u1', source: 'mobile' } } as any)
+    await flush()
+    expect(reportUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usageType: 'orchestrator', metadata: undefined }),
+    )
   })
 })

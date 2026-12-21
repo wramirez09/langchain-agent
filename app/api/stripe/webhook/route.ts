@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getStripe } from "@/lib/stripe";
+import {
+    checkoutAppMetadata,
+    findAuthUserByEmail,
+} from "@/lib/billing/checkoutAccount";
+import { findProfileIdByEmail } from "@/lib/billing/profileByEmail";
 
 
 
@@ -86,7 +91,17 @@ export async function POST(req: Request) {
         const resolveUserId = async (
             stripeCustomerId: string,
             email: string | null,
+            userIdHint: string | null = null,
         ): Promise<string | null> => {
+            // An in-app upgrade (lib/billing/upgradeCheckout) names the user
+            // outright. Trust it only if that auth user exists — the id came
+            // from our own server, but a stale or foreign id must not mint a
+            // profile for a user that isn't there.
+            if (userIdHint) {
+                const { data: hinted } = await supabaseAdmin.auth.admin.getUserById(userIdHint);
+                if (hinted?.user?.id) return hinted.user.id;
+            }
+
             const { data: byCustomer } = await supabaseAdmin
                 .from("profiles")
                 .select("id")
@@ -96,30 +111,24 @@ export async function POST(req: Request) {
 
             if (!email) return null;
 
-            const { data: byEmail } = await supabaseAdmin
-                .from("profiles")
-                .select("id")
-                .ilike("email", email)
-                .maybeSingle();
-            if (byEmail?.id) return byEmail.id;
+            // Exact match only: `email` is whatever the buyer typed into
+            // Checkout, and as a LIKE pattern its `_` or `%` would match
+            // someone else's profile.
+            const byEmail = await findProfileIdByEmail(supabaseAdmin, email);
+            if (byEmail) return byEmail;
 
             // Auth user may exist without a profiles row. There is no
-            // admin-API lookup by email, so scan — bounded, since this only
-            // runs on the non-Checkout path.
-            for (let page = 1; page <= 10; page++) {
-                const { data, error } = await supabaseAdmin.auth.admin.listUsers({
-                    page,
-                    perPage: 200,
-                });
-                if (error || !data?.users?.length) break;
-                const hit = data.users.find(
-                    (u) => (u.email ?? "").toLowerCase() === email.toLowerCase(),
-                );
-                if (hit) return hit.id;
-                if (data.users.length < 200) break;
-            }
-
-            return null;
+            // admin-API lookup by email, so page through every user. This
+            // used to stop after 2000 users, and an existing user past that
+            // point fell through to createUser(), which fails with "already
+            // registered" on every Stripe retry, so the subscription was never
+            // provisioned. A listUsers error now throws (500, Stripe retries)
+            // instead of being read as "no such user".
+            const authUser = await findAuthUserByEmail(
+                supabaseAdmin.auth.admin,
+                email,
+            );
+            return authUser?.id ?? null;
         };
 
         /* ------------------------------------------------------------
@@ -130,10 +139,21 @@ export async function POST(req: Request) {
          * invoice-billed or sales-assisted subscription silently never
          * granted access.
          * ------------------------------------------------------------ */
+        // The hints are named, not positional: two nullable strings side by
+        // side were swapped once in a merge, which passed a checkout session
+        // id as the user id and dropped the setup-password tag.
         const provisionSubscription = async (
             stripeCustomerId: string,
             subs: Stripe.Subscription,
-            emailHint: string | null,
+            {
+                emailHint = null,
+                userIdHint = null,
+                checkoutSessionId = null,
+            }: {
+                emailHint?: string | null;
+                userIdHint?: string | null;
+                checkoutSessionId?: string | null;
+            } = {},
         ) => {
             const normalized = normalizeSubscription(subs);
             const isActive =
@@ -147,14 +167,24 @@ export async function POST(req: Request) {
                 }
             }
 
-            let userId = await resolveUserId(stripeCustomerId, email);
+            let userId = await resolveUserId(
+                stripeCustomerId,
+                email,
+                userIdHint ?? subs.metadata?.user_id ?? null,
+            );
 
             if (!userId) {
                 if (!email) return null;
 
+                // Tag the user with the session that created it. That tag is
+                // what lets /api/stripe/setup-password set a password; an
+                // account that predates the checkout never carries it.
                 const { data, error } = await supabaseAdmin.auth.admin.createUser({
                     email,
                     email_confirm: true,
+                    ...(checkoutSessionId
+                        ? { app_metadata: checkoutAppMetadata(checkoutSessionId) }
+                        : {}),
                 });
                 if (error) throw error;
                 userId = data.user.id;
@@ -224,11 +254,13 @@ export async function POST(req: Request) {
                 { expand: ["items.data.price.product"] }
             );
 
-            await provisionSubscription(
-                stripeCustomerId,
-                subs,
-                session.customer_details?.email ?? session.customer_email ?? null,
-            );
+            await provisionSubscription(stripeCustomerId, subs, {
+                emailHint:
+                    session.customer_details?.email ?? session.customer_email ?? null,
+                userIdHint:
+                    session.client_reference_id ?? session.metadata?.user_id ?? null,
+                checkoutSessionId: session.id,
+            });
         }
 
         /* ------------------------------------------------------------
@@ -249,7 +281,21 @@ export async function POST(req: Request) {
                 const subs = await stripe.subscriptions.retrieve(created.id, {
                     expand: ["items.data.price.product"],
                 });
-                await provisionSubscription(stripeCustomerId, subs, null);
+                // A Checkout subscription emits this event too, and Stripe
+                // does not order it against checkout.session.completed. If
+                // this branch creates the user, it must carry the same tag,
+                // or setup-password refuses the buyer. No session means the
+                // subscription came from outside Checkout: no tag.
+                const { data: checkoutSessions } =
+                    await stripe.checkout.sessions.list({
+                        subscription: created.id,
+                        limit: 1,
+                    });
+                // No user hint here: provisionSubscription already falls back
+                // to the subscription's own metadata.user_id.
+                await provisionSubscription(stripeCustomerId, subs, {
+                    checkoutSessionId: checkoutSessions[0]?.id ?? null,
+                });
             }
         }
 

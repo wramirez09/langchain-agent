@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 
 import { touchApiKey } from "@/lib/auth/resolveApiAuth";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
+import { planGate } from "@/lib/billing/planGate";
 import { checkRateLimit } from "@/lib/rateLimit";
 import {
   apiError,
@@ -54,18 +54,19 @@ async function handle(req: Request): Promise<Response> {
       "WWW-Authenticate": mcpWwwAuthenticate(),
     });
   }
-  const { auth } = authResult;
+  const { auth: authed } = authResult;
 
   /* ---------- SCOPE ---------- */
-  if (!hasAnyMcpScope(auth)) {
+  if (!hasAnyMcpScope(authed)) {
     return apiError("forbidden", "This key is not scoped for the MCP endpoint.", 403);
   }
 
-  /* ---------- PLAN / API ACCESS ---------- */
-  const access = await userHasApiAccess(auth.createdBy);
-  if (!access.allowed) {
-    return apiError("payment_required", "The API requires an active subscription.", 402);
-  }
+  /* ---------- PLAN ----------
+   * Resolve the plan only. Free-plan quota is spent per tool call (ctx.quota),
+   * so `tools/list`, `whoami` and `usage` keep working for a capped caller. */
+  const gate = await planGate(authed.createdBy, null, authed.tier);
+  if (!gate.ok) return gate.response;
+  const auth = { ...authed, plan: gate.plan, tier: gate.tier };
 
   /* ---------- RATE LIMIT ----------
    * One HTTP request costs one token. The 2025 protocol permits JSON-RPC batch

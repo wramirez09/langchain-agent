@@ -25,6 +25,7 @@ function makeReq(body: any, headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  customersCreate.mockResolvedValue({ id: 'cus_new' })
   process.env.STRIPE_SECRET_KEY = 'sk_test'
   process.env.STRIPE_SUBSCRIPTION_PRICE_ID = 'price_sub'
   process.env.STRIPE_METERED_PRICE_ID = 'price_met'
@@ -38,21 +39,26 @@ describe('create-checkout-session POST', () => {
     expect(r.status).toBe(400)
   })
 
-  it('reuses existing customer and returns session url', async () => {
-    customersList.mockResolvedValue({ data: [{ id: 'cus_1' }] })
+  // The route is unauthenticated and the email is whatever the caller typed.
+  // Reusing the customer that already has it opened a checkout on someone
+  // else's Stripe customer, which the webhook then maps to their profile.
+  it('never reuses an existing customer with the same email', async () => {
+    customersList.mockResolvedValue({ data: [{ id: 'cus_victim' }] })
     sessionsCreate.mockResolvedValue({ url: 'https://checkout/x' })
     const r = await POST(makeReq({ email: 'a@b.com', name: 'A' }))
     expect(r.status).toBe(200)
     expect(await r.json()).toEqual({ url: 'https://checkout/x' })
-    expect(customersCreate).not.toHaveBeenCalled()
+    expect(customersList).not.toHaveBeenCalled()
+    expect(customersCreate).toHaveBeenCalledTimes(1)
     expect(sessionsCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ customer: 'cus_1', mode: 'subscription' }),
+      expect.objectContaining({ customer: 'cus_new', mode: 'subscription' }),
+    )
+    expect(sessionsCreate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_victim' }),
     )
   })
 
-  it('creates new customer with terms metadata when none exists', async () => {
-    customersList.mockResolvedValue({ data: [] })
-    customersCreate.mockResolvedValue({ id: 'cus_new' })
+  it('creates the customer with terms metadata', async () => {
     sessionsCreate.mockResolvedValue({ url: 'https://checkout/y' })
     await POST(makeReq({ email: 'a@b.com', name: 'A' }))
     expect(customersCreate).toHaveBeenCalledWith(

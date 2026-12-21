@@ -15,7 +15,15 @@ export function Footer() {
     setMounted(true)
   }, [])
 
-  if (!mounted || pathname.startsWith('/agents') || pathname.startsWith('/protected')) return null
+  // The landing page (/) and /auth/sign-up render their own footer.
+  if (
+    !mounted ||
+    pathname === '/' ||
+    pathname === '/auth/sign-up' ||
+    pathname.startsWith('/agents') ||
+    pathname.startsWith('/protected')
+  )
+    return null
 
   // Footer text + link styling ported from the imported legal-page design.
   const linkClass = 'text-[13px] text-primary hover:underline'

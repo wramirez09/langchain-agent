@@ -46,7 +46,7 @@ let metered: string[];
  */
 async function connect(scopes: string[]): Promise<void> {
   metered = [];
-  server = buildMcpServer({ auth: auth(scopes), meter: (t) => metered.push(t) });
+  server = buildMcpServer({ auth: auth(scopes), meter: (t) => metered.push(t), quota: async () => null });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test-harness", version: "1.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

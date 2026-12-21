@@ -66,27 +66,26 @@ exist, and `usage_logs` must not already have `org_id` / `api_key_id` / `source`
 3. Confirm `subscriptions` still resolve per org (`getSubscriptionByOrgId`).
 4. Then apply to **production**.
 
-## 5. Entitlement — every subscriber gets the API
+## 5. Entitlement — every plan gets the API; free is capped
 
-The pricing model is flat: **an active or trialing subscription grants both the
-API endpoints and the key-management UI.** There is no API add-on, no per-tier
-entitlement, and no environment switch — `userHasApiAccess()` reads exactly one
-thing, `subscriptions.status`.
+Superseded by the free tier (`lib/billing/entitlement.ts`). Every signed-up
+user may call the API and hold keys. What varies is the plan:
 
-Consequences to verify before launch:
+- **paid** — a `subscriptions` row in `active`, `trialing` or `past_due`
+  (past_due keeps access while Stripe retries the card). Unlimited; metered.
+- **comp** — a `plan_overrides` row (admin-created accounts). Unlimited; never
+  metered.
+- **free** — everyone else, including canceled subscribers. Capped per UTC month
+  (`FREE_SCREENINGS_PER_MONTH`, `FREE_LOOKUPS_PER_MONTH`) by counting their own
+  `usage_logs` rows; over the cap `/v1/*` returns **402 `quota_exceeded`** and
+  MCP tools return a tool error. Free callers also get the `free` rate-limit tier.
 
-- A user with **no** `subscriptions` row, or one that isn't `active`/`trialing`,
-  gets **402** from `/api/v1/*` and cannot create keys at `/agents/api-keys`
-  (the page still renders with an upgrade prompt).
-- A lapsed subscription revokes access on the next request; existing keys stay
-  in the DB and start working again when the subscription is restored.
-- `subscriptions.api_access` and `.tier` are still written by the Stripe webhook
-  from plan metadata, but **nothing reads them for entitlement**. Leave them or
-  drop them; just don't reintroduce them as a gate.
+`subscriptions.api_access` and `.tier` are still written by the Stripe webhook
+from plan metadata, but **nothing reads them for entitlement**.
 
 **Billing follows the same subject as entitlement.** `reportUsage()` meters to
 `userId`'s own subscription — for the public API that's the key's `created_by`,
-exactly who `userHasApiAccess()` gated. `orgId` is recorded on `usage_logs` for
+exactly who `getEntitlement()` gates, through the same `getActiveSubscription()` query — so a user is metered if and only if they are on the paid plan. `orgId` is recorded on `usage_logs` for
 per-org rollups but never selects the customer. This matters for orgs with
 members: previously the meter resolved via the org *owner*, so a subscribing
 member passed the gate while their usage billed someone else (or nobody).

@@ -37,12 +37,15 @@ describe("commercial guideline corpus", () => {
       files: Record<string, string>;
     };
 
+    // Hash with LF line endings, as hashCorpus in
+    // scripts/ingestCommercialGuidelines.ts does: a Windows checkout with
+    // core.autocrlf=true has CRLF on disk, which is not a content change.
     const onDisk: Record<string, string> = {};
     for (const file of walk(DATA_DIR).sort()) {
       const rel = path.relative(DATA_DIR, file).replace(/\\/g, "/");
       onDisk[rel] = crypto
         .createHash("sha256")
-        .update(fs.readFileSync(file))
+        .update(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"))
         .digest("hex");
     }
 

@@ -17,6 +17,8 @@ import { PriorAuthFormPanel } from "@/components/prior-auth/PriorAuthFormPanel";
 import { PriorAuthChatPanel } from "@/components/prior-auth/PriorAuthChatPanel";
 import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPanel";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
+import { parseQuotaExceeded } from "@/lib/billing/quotaError";
+import { openBillingPortal } from "@/lib/billing/openBillingPortal";
 import { serializeQuery } from "@/lib/priorAuth/serializeQuery";
 import { redactOutgoing } from "@/lib/phi/outgoing";
 import { redactionReceipt } from "@/lib/phi/redact";
@@ -163,6 +165,26 @@ export function PriorAuthView({
       setIntermediateStepsLoading(false);
       setIsLoading(false);
       setChatIsLoading(false);
+
+      // Free-plan cap (402 from /api/chat/agents). Not an error the user can
+      // retry their way out of: say so plainly and offer the upgrade.
+      const quota = parseQuotaExceeded(error);
+      if (quota) {
+        toast.error(
+          quota.limit != null
+            ? `You've used all ${quota.limit} free screenings this month.`
+            : "You've used all your free screenings this month.",
+          {
+            description: quota.resetsAt
+              ? `Your allowance resets ${new Date(quota.resetsAt).toLocaleDateString()}. Upgrade for unlimited screenings.`
+              : "Upgrade for unlimited screenings.",
+            action: { label: "Upgrade", onClick: () => void openBillingPortal() },
+            duration: 15000,
+          },
+        );
+        return;
+      }
+
       try {
         let errorData: any = error;
         if (typeof error === "string") errorData = JSON.parse(error);

@@ -18,11 +18,17 @@ import { Footer } from '../Footer'
 
 describe('Footer', () => {
   it('renders on public route', () => {
-    mockUsePathname.mockReturnValue('/')
+    mockUsePathname.mockReturnValue('/legal/terms-of-service')
     render(<Footer />)
     expect(screen.getByText(/All rights reserved/)).toBeInTheDocument()
     expect(screen.getByText('Terms of Service')).toBeInTheDocument()
     expect(screen.getByText('Privacy Policy')).toBeInTheDocument()
+  })
+
+  it.each(['/', '/auth/sign-up'])('hides on %s, which has its own footer', (path) => {
+    mockUsePathname.mockReturnValue(path)
+    const { container } = render(<Footer />)
+    expect(container.firstChild).toBeNull()
   })
 
   it('hides on /agents route', () => {

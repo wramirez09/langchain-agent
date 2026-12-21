@@ -133,7 +133,7 @@ describe("tools", () => {
     delete process.env.MCP_EXPOSE_GUIDELINE_RESOURCES;
     metered = [];
     const server = new McpServer({ name: "t", version: "0.0.0" });
-    registerSearchFetchTools(server, { auth, meter: (t) => metered.push(t) });
+    registerSearchFetchTools(server, { auth, meter: (t) => metered.push(t), quota: async () => null });
     const [c, s] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: "harness", version: "1.0.0" });
     await Promise.all([server.connect(s), client.connect(c)]);

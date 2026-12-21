@@ -20,6 +20,19 @@ jest.mock('@/app/utils/server', () => ({
   }),
 }))
 
+// Paid by default — the existing portal cases are about paid users.
+const entitlementMock = jest.fn()
+const upgradeMock = jest.fn()
+jest.mock('@/lib/billing/entitlement', () => ({
+  getEntitlement: (...a: any[]) => entitlementMock(...a),
+}))
+jest.mock('@/lib/billing/upgradeCheckout', () => ({
+  createUpgradeCheckout: (...a: any[]) => upgradeMock(...a),
+}))
+beforeEach(() => {
+  entitlementMock.mockResolvedValue({ plan: 'paid', subscription: null })
+})
+
 import { POST } from '../route'
 
 const customersRetrieve = jest.fn()
@@ -45,6 +58,17 @@ describe('stripe billing POST', () => {
     getUser.mockResolvedValue({ data: { user: null }, error: null })
     const r = await POST()
     expect(r.status).toBe(401)
+  })
+
+  it('sends a free-plan user to an upgrade checkout instead of a 404', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'a@b.co' } }, error: null })
+    entitlementMock.mockResolvedValue({ plan: 'free', subscription: null })
+    upgradeMock.mockResolvedValue('https://checkout.stripe.test/s')
+    const r = await POST()
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ url: 'https://checkout.stripe.test/s', upgrade: true })
+    expect(upgradeMock).toHaveBeenCalledWith({ id: 'u1', email: 'a@b.co' })
+    expect(sessionsCreate).not.toHaveBeenCalled()
   })
 
   it('returns 404 when no stripe_customer_id on profile', async () => {

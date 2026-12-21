@@ -2,19 +2,19 @@ jest.mock('@/lib/stripe', () => ({
   getStripe: jest.fn(),
 }))
 jest.mock('@/lib/db/repositories/usage.repo', () => ({
-  getSubscriptionByUserId: jest.fn(),
   insertUsageLog: jest.fn(),
+}))
+jest.mock('@/lib/billing/entitlement', () => ({
+  getActiveSubscription: jest.fn(),
 }))
 
 import { reportUsage } from '../usage'
 import { getStripe } from '@/lib/stripe'
-import {
-  getSubscriptionByUserId,
-  insertUsageLog,
-} from '@/lib/db/repositories/usage.repo'
+import { insertUsageLog } from '@/lib/db/repositories/usage.repo'
+import { getActiveSubscription } from '@/lib/billing/entitlement'
 
 const mockedGetStripe = getStripe as jest.Mock
-const mockedSub = getSubscriptionByUserId as jest.Mock
+const mockedSub = getActiveSubscription as jest.Mock
 const mockedLog = insertUsageLog as jest.Mock
 
 describe('reportUsage', () => {
@@ -233,6 +233,24 @@ describe('reportUsage', () => {
 
       expect(create).toHaveBeenCalled()
       expect(mockedLog.mock.calls[0][0]).toMatchObject({ metadata: { environment: 'live' } })
+    })
+
+    // The free plan's screening count reads these tags; they ride alongside
+    // the environment tag and never touch metering.
+    it('merges extra metadata tags onto the usage row', async () => {
+      mockedSub.mockResolvedValue(null)
+      mockedLog.mockResolvedValue(undefined)
+
+      await reportUsage({
+        userId: 'u',
+        usageType: 'orchestrator',
+        metadata: { conversation: 'abc', followup: true },
+      })
+
+      expect(mockedLog.mock.calls[0][0]).toMatchObject({
+        stripe_reported: false,
+        metadata: { environment: 'live', conversation: 'abc', followup: true },
+      })
     })
   })
 

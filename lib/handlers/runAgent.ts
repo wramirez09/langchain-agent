@@ -7,6 +7,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { llmAgent } from "@/lib/llm";
 import { reportUsage } from "@/lib/usage";
+import { classifyRun } from "@/lib/billing/entitlement";
 import { errorTracker } from "@/lib/error-tracking";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -201,16 +202,28 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
     },
   };
 
+  // Every run is metered (paid billing is per run). The row is also tagged
+  // with its conversation and whether it is a follow-up, which is what the
+  // free plan's screening count reads (lib/billing/entitlement#classifyRun).
+  // Classified from the request as sent, the same input the quota gate saw.
   const meterUsage = () =>
-    void reportUsage({
-      userId: identity.userId,
-      orgId: identity.orgId,
-      apiKeyId: identity.apiKeyId,
-      source: identity.source,
-      environment: identity.environment,
-      usageType: "orchestrator",
-      quantity: 1,
-    }).catch(() => {});
+    void (async () => {
+      const run = await classifyRun(identity.userId, params.messages).catch(
+        () => ({ conversation: null, followup: false }),
+      );
+      await reportUsage({
+        userId: identity.userId,
+        orgId: identity.orgId,
+        apiKeyId: identity.apiKeyId,
+        source: identity.source,
+        environment: identity.environment,
+        usageType: "orchestrator",
+        quantity: 1,
+        metadata: run.conversation
+          ? { conversation: run.conversation, followup: run.followup }
+          : undefined,
+      });
+    })().catch(() => {});
 
   /* ======================================================
      MOBILE — NON-STREAMING (RN SAFE)

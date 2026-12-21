@@ -40,7 +40,6 @@ const customJestConfig = {
     'components/ui/textarea.tsx',
     'components/ui/label.tsx',
     'components/ui/alert.tsx',
-    'components/ui/SubscribeButton.tsx',
     'components/login-form.tsx',
     'components/sign-up-form.tsx',
     'components/forgot-password-form.tsx',

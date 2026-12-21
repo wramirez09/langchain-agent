@@ -13,6 +13,8 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle';
 // Routes that render AppSidebar, whose Theme group is the selector there.
 // Every other page (public, auth, legal, API) gets one in the top bar.
 const SIDEBAR_ROUTES = ['/agents', '/protected/preAuth'];
+// Pages that render their own header (components/landing).
+const OWN_HEADER_ROUTES = ['/', '/auth/sign-up'];
 
 const TopBar: React.FC = () => {
   const { toggleIsOpen } = useMobileSidebar();
@@ -74,6 +76,9 @@ const TopBar: React.FC = () => {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // The landing page (/) renders its own sticky header (components/landing).
+  if (OWN_HEADER_ROUTES.includes(pathname ?? '')) return null;
 
   return (
     <div className="h-16 bg-transparent border-b border-border flex items-center px-4 md:px-6 z-50 flex-shrink-0">

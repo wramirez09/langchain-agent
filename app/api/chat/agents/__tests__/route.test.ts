@@ -16,6 +16,21 @@ jest.mock('@/lib/usage', () => ({
   reportUsage: jest.fn().mockResolvedValue(undefined),
 }))
 
+// Paid by default; the free-plan cases override it.
+const quotaMock = jest.fn()
+const classifyMock = jest.fn()
+jest.mock('@/lib/billing/entitlement', () => ({
+  checkScreeningQuota: (...a: any[]) => quotaMock(...a),
+  classifyRun: (...a: any[]) => classifyMock(...a),
+  upgradeUrl: () => 'https://app.test/agents/org?upgrade=1',
+}))
+beforeEach(() => {
+  quotaMock.mockReset()
+  quotaMock.mockResolvedValue({ allowed: true, plan: 'paid', used: null, limit: null, resetsAt: null })
+  classifyMock.mockReset()
+  classifyMock.mockResolvedValue({ conversation: null, followup: false })
+})
+
 jest.mock('@/lib/error-tracking', () => {
   const trackError = jest.fn(() => ({
     id: 'err_test_123',
@@ -586,6 +601,37 @@ describe('POST /api/chat/agents — web (streaming)', () => {
     } finally {
       process.env.AGENT_RATE_LIMIT_PER_DAY = prev
     }
+  })
+
+  it('returns 402 QUOTA_EXCEEDED for a free user over the monthly cap, before any work', async () => {
+    quotaMock.mockResolvedValue({
+      allowed: false, plan: 'free', used: 10, limit: 10, resetsAt: '2027-01-01T00:00:00.000Z',
+    })
+    const res: any = await POST(makeReq({ messages: [{ role: 'user', content: 'hi' }] }))
+    expect(res.status).toBe(402)
+    expect(await res.json()).toEqual({
+      error: 'QUOTA_EXCEEDED',
+      requestId: null,
+      used: 10,
+      limit: 10,
+      resetsAt: '2027-01-01T00:00:00.000Z',
+      upgradeUrl: 'https://app.test/agents/org?upgrade=1',
+    })
+    // The request's messages go to the gate so a follow-up can pass free.
+    expect(quotaMock).toHaveBeenCalledWith(expect.any(String), [
+      expect.objectContaining({ role: 'user', content: 'hi' }),
+    ])
+    expect(insertMock).not.toHaveBeenCalled()
+    expect(streamEventsMock).not.toHaveBeenCalled()
+  })
+
+  it('runs normally for a free user under the cap', async () => {
+    quotaMock.mockResolvedValue({
+      allowed: true, plan: 'free', used: 3, limit: 10, resetsAt: '2027-01-01T00:00:00.000Z',
+    })
+    streamEventsMock.mockReturnValue(eventsFromContent(['ok']))
+    const res = await POST(makeReq({ messages: [{ role: 'user', content: 'hi' }] }))
+    expect(await consumeStream((res as any).body)).toBe('ok')
   })
 
   it('marks user message as non-starter when threadId already has rows', async () => {

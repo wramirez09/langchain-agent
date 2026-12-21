@@ -19,29 +19,28 @@ function makeReq(headers: Record<string, string> = {}) {
   } as unknown as NextRequest
 }
 
+// Assign, don't Object.defineProperty: on win32 jest wraps process.env in a
+// case-insensitive Proxy whose reads come from a lookup table that only its
+// `set` trap updates, so a defined property is invisible to the code under
+// test there. `NODE_ENV` is typed readonly, hence the cast.
+function setNodeEnv(value: string | undefined) {
+  ;(process.env as Record<string, string | undefined>).NODE_ENV = value
+}
+
 describe('getUserFromRequest', () => {
   const oldEnv = process.env.NODE_ENV
   beforeEach(() => {
     jest.clearAllMocks()
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
-    Object.defineProperty(process.env, 'NODE_ENV', {
-      value: 'test',
-      configurable: true,
-    })
+    setNodeEnv('test')
   })
   afterAll(() => {
-    Object.defineProperty(process.env, 'NODE_ENV', {
-      value: oldEnv,
-      configurable: true,
-    })
+    setNodeEnv(oldEnv)
   })
 
   it('returns dev user when bypass header set in development', async () => {
-    Object.defineProperty(process.env, 'NODE_ENV', {
-      value: 'development',
-      configurable: true,
-    })
+    setNodeEnv('development')
     const user = await getUserFromRequest(makeReq({ 'x-dev-bypass': 'true' }))
     expect(user).toEqual({ id: 'dev-user-local', email: 'dev@local' })
     expect(mockedCreateServerClient).not.toHaveBeenCalled()

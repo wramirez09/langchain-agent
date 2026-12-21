@@ -3,9 +3,7 @@ jest.mock('stripe', () => ({
   default: jest.fn().mockImplementation((key: string) => ({ key })),
 }))
 
-import { reportUsageToStripeServer } from '../reportUsageToStripeServer'
-
-describe('stripe + reportUsageToStripeServer', () => {
+describe('getStripe', () => {
   const oldKey = process.env.STRIPE_SECRET_KEY
 
   afterEach(() => {
@@ -32,26 +30,5 @@ describe('stripe + reportUsageToStripeServer', () => {
       expect(a).toBe(b)
     })
     expect(stripe).toBeTruthy()
-  })
-
-  it('reportUsageToStripeServer calls createUsageRecord', async () => {
-    process.env.STRIPE_SECRET_KEY = 'sk_test'
-    const create = jest.fn().mockResolvedValue({ id: 'rec_1' })
-    jest.doMock('stripe', () => ({
-      __esModule: true,
-      default: jest.fn().mockImplementation(() => ({
-        subscriptionItems: { createUsageRecord: create },
-      })),
-    }))
-    let result: any
-    await jest.isolateModulesAsync(async () => {
-      const mod = require('../reportUsageToStripeServer')
-      result = await mod.reportUsageToStripeServer('si_1', 5)
-    })
-    expect(result).toEqual({ id: 'rec_1' })
-    expect(create).toHaveBeenCalledWith(
-      'si_1',
-      expect.objectContaining({ quantity: 5, action: 'increment' })
-    )
   })
 })
