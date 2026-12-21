@@ -28,7 +28,9 @@ declare
   v_used integer;
   v_allowed boolean;
 begin
-  select created_at into strict v_signup from auth.users where id = p_user_id;
+  -- Supabase SQL Editor can mistake assignment targets for new tables
+  -- and append invalid RLS statements. Use scalar assignments throughout.
+  v_signup := (select created_at from auth.users where id = p_user_id);
   if v_signup is null or v_signup > v_now then
     raise exception 'Invalid account start time';
   end if;
@@ -40,29 +42,30 @@ begin
   end if;
 
   -- Anchor each anniversary independently (Jan 31 -> Feb 28 -> Mar 31).
-  select v_signup + make_interval(months => i),
-         v_signup + make_interval(months => i + 1)
-  into strict v_start, v_end
-  from generate_series(0, 4) as periods(i)
-  where v_signup + make_interval(months => i) <= v_now
-  order by i desc limit 1;
+  for i in reverse 4..0 loop
+    v_start := v_signup + make_interval(months => i);
+    if v_start <= v_now then
+      v_end := v_signup + make_interval(months => i + 1);
+      exit;
+    end if;
+  end loop;
 
   -- Serialize admissions even when this is the first query of the period.
   if p_consume then
     perform pg_advisory_xact_lock(hashtextextended('free_query:' || p_user_id::text, 0));
   end if;
-  select used into v_used from public.free_query_usage
-    where user_id = p_user_id and period_start = v_start;
-  if not found then
+  v_used := (select used from public.free_query_usage
+    where user_id = p_user_id and period_start = v_start);
+  if v_used is null then
     -- Preserve usage already logged in this period before rollout. Once the
     -- first reservation exists, completion logs must never be counted again.
-    select least(count(*), 5) into v_used
+    v_used := (select least(count(*), 5)
     from public.usage_logs
     where user_id = p_user_id and created_at >= v_start and created_at < v_end
       -- A query started in a prior period can complete in this one. After
       -- the first reservation, use only reservations for all future periods.
       and not exists (select 1 from public.free_query_usage where user_id = p_user_id)
-      and usage_type in ('orchestrator', 'chat', 'mcp_tool', 'mcp_extract', 'mcp_resource');
+      and usage_type in ('orchestrator', 'chat', 'mcp_tool', 'mcp_extract', 'mcp_resource'));
   end if;
 
   v_allowed := v_used < 5;
