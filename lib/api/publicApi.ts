@@ -26,6 +26,32 @@ export function rateLimitedResponse(r: RateLimitResult): Response {
 }
 
 /**
+ * 402 for a free-plan caller who has used up this month's quota. Same envelope
+ * as `apiError`, plus the numbers an integrator needs to show or back off on.
+ */
+export function quotaExceededResponse(
+  message: string,
+  q: { used: number | null; limit: number | null; resetsAt: string | null },
+  upgradeUrl: string,
+  extraHeaders: Record<string, string> = {},
+): Response {
+  return NextResponse.json(
+    {
+      error: {
+        code: "quota_exceeded",
+        message,
+        requestId: null,
+        used: q.used,
+        limit: q.limit,
+        resetsAt: q.resetsAt,
+        upgradeUrl,
+      },
+    },
+    { status: 402, headers: { ...NO_STORE, ...extraHeaders } },
+  );
+}
+
+/**
  * Uniform public-API error envelope: `{ error: { code, message, requestId } }`.
  * Always no-store; merges any extra headers (e.g. Retry-After, rate-limit).
  */

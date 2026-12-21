@@ -48,6 +48,9 @@ export default function OrgManager() {
   const [members, setMembers] = useState<Member[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  // The signed-in user's own plan — billing is per user, not per org.
+  const [plan, setPlan] = useState<"paid" | "comp" | "free" | null>(null);
+  const [screenings, setScreenings] = useState<{ used: number | null; limit: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,6 +80,8 @@ export default function OrgManager() {
         setOrg(d.org);
         setRole(d.role);
         setMe(d.userId ?? null);
+        setPlan(d.entitlement?.plan ?? null);
+        setScreenings(d.entitlement?.quotas?.screening ?? null);
       }
       if (memRes.ok) setMembers((await memRes.json()).members ?? []);
       if (useRes.ok) setUsage(await useRes.json());
@@ -338,19 +343,36 @@ export default function OrgManager() {
         )}
       </Card>
 
-      {/* Billing */}
-      {role === "owner" && (
+      {/* Billing — per user. A free-plan user of any role can upgrade; the
+          billing route hands them a checkout instead of the portal. Comp
+          accounts have no Stripe customer, so there is nothing to show. */}
+      {plan === "free" ? (
+        <Card title="Plan">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              You&apos;re on the free plan
+              {screenings
+                ? ` — ${screenings.used ?? 0} of ${screenings.limit} screenings used this month.`
+                : "."}{" "}
+              Upgrade for unlimited screenings.
+            </p>
+            <Button onClick={openBilling}>
+              <IconCreditCard /> Upgrade
+            </Button>
+          </div>
+        </Card>
+      ) : plan === "paid" || (plan === null && role === "owner") ? (
         <Card title="Billing">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">
-              Manage your organization&apos;s subscription and payment method.
+              Manage your subscription and payment method.
             </p>
             <Button variant="outline" onClick={openBilling}>
               <IconCreditCard /> Manage billing
             </Button>
           </div>
         </Card>
-      )}
+      ) : null}
     </div>
   );
 }

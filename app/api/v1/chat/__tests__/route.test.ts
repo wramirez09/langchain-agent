@@ -12,7 +12,7 @@ jest.mock('@/lib/auth/resolveApiAuth', () => ({
   touchApiKey: jest.fn(),
 }))
 jest.mock('@/lib/rateLimit', () => ({ checkRateLimit: (...a: any[]) => rateMock(...a) }))
-jest.mock('@/lib/billing/apiAccess', () => ({ userHasApiAccess: (...a: any[]) => accessMock(...a) }))
+jest.mock('@/lib/billing/planGate', () => ({ planGate: (...a: any[]) => accessMock(...a) }))
 jest.mock('@/lib/handlers/runChat', () => ({
   runChat: (...a: any[]) => runChatMock(...a),
   ChatStreamError: class ChatStreamError extends Error {},
@@ -54,7 +54,7 @@ const stream = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder()
 describe('POST /api/v1/chat — gate rails', () => {
   beforeEach(() => {
     resolveMock.mockReset(); rateMock.mockReset(); runChatMock.mockReset(); accessMock.mockReset()
-    accessMock.mockResolvedValue({ allowed: true, reason: 'ok' })
+    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
   })
 
   it('401 for an invalid key (never runs chat)', async () => {
@@ -72,9 +72,9 @@ describe('POST /api/v1/chat — gate rails', () => {
     expect(runChatMock).not.toHaveBeenCalled()
   })
 
-  it('402 when the org has no API access', async () => {
+  it('402 when a free caller is over the lookup quota', async () => {
     resolveMock.mockResolvedValue(authFor(['chat']))
-    accessMock.mockResolvedValue({ allowed: false, reason: 'no_subscription' })
+    accessMock.mockResolvedValue({ ok: false, response: new Response(JSON.stringify({ error: { code: 'quota_exceeded' } }), { status: 402 }) })
     const r = await POST(req())
     expect(r.status).toBe(402)
     expect(runChatMock).not.toHaveBeenCalled()
@@ -151,7 +151,7 @@ describe('POST /api/v1/chat — idempotency', () => {
   beforeEach(() => {
     redisStore.clear()
     resolveMock.mockReset(); rateMock.mockReset(); runChatMock.mockReset(); accessMock.mockReset()
-    accessMock.mockResolvedValue({ allowed: true, reason: 'ok' })
+    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
     resolveMock.mockResolvedValue(authFor(['chat']))
     rateMock.mockResolvedValue(okLimit)
     runChatMock.mockImplementation(async () => stream())

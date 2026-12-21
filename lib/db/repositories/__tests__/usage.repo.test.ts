@@ -12,7 +12,6 @@ jest.mock('@/lib/supabaseAdmin', () => {
 
 import {
   insertUsageLog,
-  getSubscriptionByUserId,
   getUsageSummaryByOrgId,
 } from '../usage.repo'
 
@@ -57,33 +56,6 @@ describe('usage.repo', () => {
       )
       expect(from).toHaveBeenCalledWith('usage_logs')
       expect(insert).toHaveBeenCalled()
-    })
-  })
-
-  describe('getSubscriptionByUserId', () => {
-    it('returns subscription when found', async () => {
-      helpers.maybeSingle.mockResolvedValue({
-        data: {
-          stripe_customer_id: 'cus',
-          stripe_subscription_id: 'sub',
-          metered_item_id: 'mi',
-        },
-        error: null,
-      })
-      const r = await getSubscriptionByUserId('u1')
-      expect(r).toEqual({
-        stripe_customer_id: 'cus',
-        stripe_subscription_id: 'sub',
-        metered_item_id: 'mi',
-      })
-      expect(helpers.from).toHaveBeenCalledWith('subscriptions')
-      expect(helpers.eq).toHaveBeenCalledWith('user_id', 'u1')
-    })
-
-    it('returns null when no row', async () => {
-      helpers.maybeSingle.mockResolvedValue({ data: null, error: null })
-      const r = await getSubscriptionByUserId('u1')
-      expect(r).toBeNull()
     })
   })
 

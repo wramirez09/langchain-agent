@@ -99,7 +99,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
         <div>
           <label className="flex items-center gap-2 text-md font-medium text-foreground mb-1">
-            <FileText size={16} color="#2563EB" />
+            <FileText size={16} className="field-icon" style={{ "--field-icon": "#2563EB" } as React.CSSProperties} />
             Guidelines
           </label>
           <AutoCompleteSelect
@@ -109,7 +109,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
         </div>
         <div>
           <label className="flex items-center gap-2 text-md font-medium text-foreground mb-1">
-            <MapPin size={16} color="#059669" />
+            <MapPin size={16} className="field-icon" style={{ "--field-icon": "#059669" } as React.CSSProperties} />
             State
           </label>
           <AutoCompleteSelect
@@ -129,7 +129,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
         <div>
           <label className="flex items-center gap-2 text-md font-medium text-foreground mb-1">
-            <Stethoscope size={16} color="#7C3AED" />
+            <Stethoscope size={16} className="field-icon" style={{ "--field-icon": "#7C3AED" } as React.CSSProperties} />
             Pre-Auth Request
           </label>
 
@@ -140,7 +140,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
         </div>
         <div>
           <label className="flex items-center gap-2 text-md font-medium text-foreground mb-1">
-            <FileBarChart size={16} color="#4F46E5" />
+            <FileBarChart size={16} className="field-icon" style={{ "--field-icon": "#4F46E5" } as React.CSSProperties} />
             CPT/HCPCS
           </label>
           <Input
@@ -154,7 +154,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
       {/* Diagnosis */}
       <div>
         <label className="flex items-center gap-2 text-md font-semi-bold text-foreground mb-1">
-          <Activity size={16} color="#F97316" />
+          <Activity size={16} className="field-icon" style={{ "--field-icon": "#F97316" } as React.CSSProperties} />
           Diagnosis
         </label>
         <Textarea
@@ -167,7 +167,7 @@ const FormInputs: React.FC<Props> = (props: Props) => {
       {/* History */}
       <div>
         <label className="flex items-center gap-2 text-md font-semi-bold text-foreground mb-1">
-          <ClipboardList size={16} color="#F43F5E" />
+          <ClipboardList size={16} className="field-icon" style={{ "--field-icon": "#F43F5E" } as React.CSSProperties} />
           Patient(s) Medical History
         </label>
         <Textarea

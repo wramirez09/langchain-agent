@@ -131,10 +131,10 @@ function Field({
         {fieldIcon && (
           <fieldIcon.Icon
             size={14}
-            color={fieldIcon.color}
             strokeWidth={1.25}
             aria-hidden="true"
-            className="shrink-0"
+            className="field-icon shrink-0"
+            style={{ "--field-icon": fieldIcon.color } as React.CSSProperties}
           />
         )}
         {k}

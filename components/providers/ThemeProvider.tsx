@@ -15,12 +15,15 @@ import * as React from "react";
  *
  * Theme values stay the stock `light` / `dark` rather than product names so
  * that contract holds; the UI labels them.
+ *
+ * Light is the default for anyone who has not picked a theme. A visitor who
+ * chose one keeps it: next-themes stores the choice and reads it first.
  */
 export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme="dark"
+      defaultTheme="light"
       enableSystem
       disableTransitionOnChange
       {...props}

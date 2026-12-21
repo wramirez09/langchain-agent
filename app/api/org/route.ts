@@ -4,17 +4,24 @@ import { z } from "zod";
 import { requireOrg } from "@/lib/api/requireOrg";
 import { canManage } from "@/lib/api/sessionOrg";
 import { getOrg, updateOrgName } from "@/lib/db/repositories/org.repo";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
+import { describeEntitlement, getEntitlement } from "@/lib/billing/entitlement";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/org — the caller's org profile, role, and API-access status. */
+/**
+ * GET /api/org — the caller's org profile, role, and plan.
+ *
+ * `apiAccess` is kept for older clients and is now always true: every plan,
+ * free included, may use the API. `entitlement` carries the plan and, for the
+ * free plan, this month's usage against each quota.
+ */
 export async function GET() {
   const s = await requireOrg();
   if (s instanceof Response) return s;
 
-  const [org, access] = await Promise.all([getOrg(s.orgId), userHasApiAccess(s.userId)]);
-  return NextResponse.json({ org, role: s.role, userId: s.userId, apiAccess: access.allowed });
+  const [org, { plan }] = await Promise.all([getOrg(s.orgId), getEntitlement(s.userId)]);
+  const entitlement = await describeEntitlement(s.userId, plan);
+  return NextResponse.json({ org, role: s.role, userId: s.userId, apiAccess: true, entitlement });
 }
 
 const PatchSchema = z.object({ name: z.string().trim().min(1).max(120) });

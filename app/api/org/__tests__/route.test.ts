@@ -10,8 +10,13 @@ jest.mock('@/lib/db/repositories/org.repo', () => ({
   getOrg: jest.fn(),
   updateOrgName: jest.fn(),
 }))
-jest.mock('@/lib/billing/apiAccess', () => ({
-  userHasApiAccess: jest.fn().mockResolvedValue({ allowed: true, reason: 'ok' }),
+jest.mock('@/lib/billing/entitlement', () => ({
+  getEntitlement: jest.fn().mockResolvedValue({ plan: 'free', subscription: null }),
+  describeEntitlement: jest.fn().mockResolvedValue({
+    plan: 'free',
+    quotas: { screening: { used: 3, limit: 10 }, lookup: { used: 0, limit: 100 } },
+    resetsAt: '2027-01-01T00:00:00.000Z',
+  }),
 }))
 
 import { GET, PATCH } from '../route'
@@ -35,8 +40,18 @@ describe('/api/org', () => {
     const r = await GET()
     expect(r.status).toBe(200)
     const body = await r.json()
-    // apiAccess defaults true (API_ACCESS_MODE=open in tests)
-    expect(body).toEqual({ org: { id: 'org1', name: 'Acme' }, role: 'member', userId: 'u1', apiAccess: true })
+    // apiAccess is always true now: every plan, free included, gets the API.
+    expect(body).toEqual({
+      org: { id: 'org1', name: 'Acme' },
+      role: 'member',
+      userId: 'u1',
+      apiAccess: true,
+      entitlement: {
+        plan: 'free',
+        quotas: { screening: { used: 3, limit: 10 }, lookup: { used: 0, limit: 100 } },
+        resetsAt: '2027-01-01T00:00:00.000Z',
+      },
+    })
   })
 
   it('GET 401 when unauthenticated', async () => {
