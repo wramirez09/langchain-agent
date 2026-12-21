@@ -5,6 +5,7 @@
  * a caller may also hand over the already-parsed body or the raw string.
  */
 export type QuotaExceeded = {
+  expired?: boolean;
   used: number | null;
   limit: number | null;
   resetsAt: string | null;
@@ -27,6 +28,7 @@ export function parseQuotaExceeded(error: unknown): QuotaExceeded | null {
   const num = (v: unknown) => (typeof v === "number" ? v : null);
   const str = (v: unknown) => (typeof v === "string" ? v : null);
   return {
+    expired: b.expired === true,
     used: num(b.used),
     limit: num(b.limit),
     resetsAt: str(b.resetsAt),

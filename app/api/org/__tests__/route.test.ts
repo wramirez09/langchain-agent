@@ -14,7 +14,7 @@ jest.mock('@/lib/billing/entitlement', () => ({
   getEntitlement: jest.fn().mockResolvedValue({ plan: 'free', subscription: null }),
   describeEntitlement: jest.fn().mockResolvedValue({
     plan: 'free',
-    quotas: { screening: { used: 3, limit: 10 }, lookup: { used: 0, limit: 100 } },
+    quotas: { screening: { used: 3, limit: 5 }, lookup: { used: 3, limit: 5 } },
     resetsAt: '2027-01-01T00:00:00.000Z',
   }),
 }))
@@ -48,7 +48,7 @@ describe('/api/org', () => {
       apiAccess: true,
       entitlement: {
         plan: 'free',
-        quotas: { screening: { used: 3, limit: 10 }, lookup: { used: 0, limit: 100 } },
+        quotas: { screening: { used: 3, limit: 5 }, lookup: { used: 3, limit: 5 } },
         resetsAt: '2027-01-01T00:00:00.000Z',
       },
     })

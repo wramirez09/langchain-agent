@@ -23,6 +23,14 @@ describe('legalDocuments', () => {
     expect(AI_SUBSCRIPTION_AGREEMENT).toMatch(/Subscription Agreement/)
   })
 
+  it('describes the shared five-month allowance in both agreements', () => {
+    for (const doc of [TERMS_OF_SERVICE, AI_SUBSCRIPTION_AGREEMENT]) {
+      expect(doc).toContain('5 queries per month for 5 consecutive months from account signup')
+      expect(doc).toContain('Screenings, follow-up questions and API or MCP lookups')
+      expect(doc).toContain('does not convert automatically')
+    }
+  })
+
   it('all docs are non-empty strings', () => {
     for (const d of [TERMS_OF_SERVICE, PRIVACY_POLICY, AI_SUBSCRIPTION_AGREEMENT]) {
       expect(typeof d).toBe('string')

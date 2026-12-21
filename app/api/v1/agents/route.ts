@@ -41,10 +41,10 @@ export async function POST(req: NextRequest) {
   }
 
   /* ---------- PLAN ----------
-   * Resolve the plan (and the free rate-limit tier) only. The screening quota
+   * Resolve the plan (and the free rate-limit tier) only. The query quota
    * is checked after the idempotency lookup below, so a retry of the run that
    * spent the last free screening replays its stored result instead of 402. */
-  const gate = await planGate(auth.createdBy, null, auth.tier);
+  const gate = await planGate(auth.createdBy, auth.tier);
   if (!gate.ok) return gate.response;
 
   /* ---------- RATE LIMIT ---------- */
@@ -90,12 +90,7 @@ export async function POST(req: NextRequest) {
   /* ---------- QUOTA ----------
    * Committing a >=400 releases the idempotency slot, so the caller can retry
    * with the same key after upgrading. */
-  const overQuota = await quotaGate(
-    auth.createdBy,
-    "screening",
-    gate.plan,
-    parsed.data.messages,
-  );
+  const overQuota = await quotaGate(auth.createdBy, gate.plan);
   if (overQuota) return commit(overQuota);
 
   waitUntil(touchApiKey(auth.apiKeyId));

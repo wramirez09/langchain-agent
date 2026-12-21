@@ -50,7 +50,7 @@ export default function OrgManager() {
   const [me, setMe] = useState<string | null>(null);
   // The signed-in user's own plan — billing is per user, not per org.
   const [plan, setPlan] = useState<"paid" | "comp" | "free" | null>(null);
-  const [screenings, setScreenings] = useState<{ used: number | null; limit: number } | null>(null);
+  const [allowance, setAllowance] = useState<{ used: number | null; limit: number; expired: boolean; expiresAt: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +81,8 @@ export default function OrgManager() {
         setRole(d.role);
         setMe(d.userId ?? null);
         setPlan(d.entitlement?.plan ?? null);
-        setScreenings(d.entitlement?.quotas?.screening ?? null);
+        const quota = d.entitlement?.quotas?.screening;
+        setAllowance(quota ? { ...quota, expired: d.entitlement.expired, expiresAt: d.entitlement.expiresAt } : null);
       }
       if (memRes.ok) setMembers((await memRes.json()).members ?? []);
       if (useRes.ok) setUsage(await useRes.json());
@@ -350,10 +351,11 @@ export default function OrgManager() {
         <Card title="Plan">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">
-              You&apos;re on the free plan
-              {screenings
-                ? ` — ${screenings.used ?? 0} of ${screenings.limit} screenings used this month.`
-                : "."}{" "}
+              {allowance?.expired
+                ? "Your five-month free plan has ended."
+                : allowance
+                  ? `You’ve used ${allowance.used} of ${allowance.limit} queries this month. Free access ends ${new Date(allowance.expiresAt).toLocaleString()}.`
+                  : "Your free query allowance is temporarily unavailable."}{" "}
               Upgrade for unlimited screenings.
             </p>
             <Button onClick={openBilling}>

@@ -22,19 +22,20 @@ function chain(table: string) {
     Promise.resolve(results[table] ?? { count: 0 }).then(res, rej);
   return c;
 }
+const mockRpc = jest.fn();
 jest.mock("@/lib/supabaseAdmin", () => ({
-  supabaseAdmin: { from: (t: string) => chain(t) },
+  supabaseAdmin: {
+    rpc: (...args: unknown[]) => mockRpc(...args),
+    from: (t: string) => chain(t),
+  },
 }));
 
 import {
   PAID_STATUSES,
-  checkQuota,
-  checkScreeningQuota,
+  consumeQuery,
   classifyRun,
   conversationKey,
   describeEntitlement,
-  followupLimit,
-  freeLimit,
   getActiveSubscription,
   getEntitlement,
   monthWindow,
@@ -52,8 +53,7 @@ const SUB = {
 beforeEach(() => {
   for (const k of Object.keys(results)) delete results[k];
   calls.length = 0;
-  delete process.env.FREE_SCREENINGS_PER_MONTH;
-  delete process.env.FREE_LOOKUPS_PER_MONTH;
+  mockRpc.mockReset();
   process.env.NEXT_PUBLIC_SITE_URL = "https://app.test";
 });
 
@@ -119,19 +119,16 @@ describe("getEntitlement", () => {
   it.each([
     ["subscriptions", "the subscription lookup"],
     ["plan_overrides", "the override lookup (e.g. table not migrated yet)"],
-  ])(
-    "fails open when %s errors — %s must not cap a paying or comped user",
-    async (table) => {
-      const spy = jest.spyOn(console, "error").mockImplementation(() => {});
-      results[table] = { data: null, error: { message: "boom" } };
-      expect(await getEntitlement("u1")).toEqual({
-        plan: "comp",
-        subscription: null,
-        degraded: true,
-      });
-      spy.mockRestore();
-    },
-  );
+  ])("marks plan resolution degraded when %s errors in %s", async (table) => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    results[table] = { data: null, error: { message: "boom" } };
+    expect(await getEntitlement("u1")).toEqual({
+      plan: "comp",
+      subscription: null,
+      degraded: true,
+    });
+    spy.mockRestore();
+  });
 
   it("a failed override lookup does not hide a live subscription", async () => {
     const spy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -152,25 +149,6 @@ describe("getEntitlement", () => {
   });
 });
 
-describe("freeLimit", () => {
-  it("defaults to 10 screenings / 10 lookups", () => {
-    expect(freeLimit("screening")).toBe(10);
-    expect(freeLimit("lookup")).toBe(10);
-  });
-
-  it("reads the env override", () => {
-    process.env.FREE_SCREENINGS_PER_MONTH = "3";
-    process.env.FREE_LOOKUPS_PER_MONTH = "0";
-    expect(freeLimit("screening")).toBe(3);
-    expect(freeLimit("lookup")).toBe(0);
-  });
-
-  it.each(["abc", "-1", ""])("falls back to the default for %p", (v) => {
-    process.env.FREE_SCREENINGS_PER_MONTH = v;
-    expect(freeLimit("screening")).toBe(10);
-  });
-});
-
 describe("monthWindow", () => {
   it("spans the UTC calendar month", () => {
     const { start, resetsAt } = monthWindow(new Date("2026-12-31T23:59:59Z"));
@@ -179,141 +157,86 @@ describe("monthWindow", () => {
   });
 });
 
-describe("checkQuota", () => {
-  const NOW = new Date("2026-12-10T12:00:00Z");
+describe("shared free queries", () => {
+  const current = {
+    allowed: true,
+    expired: false,
+    used: 5,
+    resetsAt: "2027-01-16T09:00:00Z",
+    expiresAt: "2027-03-16T09:00:00Z",
+  };
 
-  it("never counts for paid or comp", async () => {
-    expect(await checkQuota("u1", "screening", "paid", NOW)).toEqual({
-      allowed: true,
-      plan: "paid",
-      used: null,
-      limit: null,
-      resetsAt: null,
+  it.each(["paid", "comp"] as const)(
+    "never reserves a query for %s",
+    async (plan) => {
+      expect((await consumeQuery("u1", plan)).allowed).toBe(true);
+      expect(await describeEntitlement("u1", plan)).toEqual({ plan });
+      expect(mockRpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows the fifth query but blocks the next one", async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: current })
+      .mockResolvedValueOnce({ data: { ...current, allowed: false } });
+    expect(await consumeQuery("u1")).toEqual({ ...current, limit: 5 });
+    expect(mockRpc).toHaveBeenCalledWith("free_query_quota", {
+      p_user_id: "u1",
+      p_consume: true,
     });
-    expect((await checkQuota("u1", "screening", "comp", NOW)).allowed).toBe(
-      true,
-    );
-    expect(calls.some((c) => c.table === "usage_logs")).toBe(false);
+    const blocked = await consumeQuery("u1", "free");
+    expect(blocked.allowed).toBe(false);
+    expect(quotaExceededMessage(blocked)).toContain(current.resetsAt);
+    expect(quotaExceededMessage(blocked)).toContain(upgradeUrl());
   });
 
-  it("allows a free user under the cap, counting only this month and this kind", async () => {
-    results.usage_logs = { count: 9 };
-    const q = await checkQuota("u1", "screening", "free", NOW);
-    expect(q).toEqual({
-      allowed: true,
-      plan: "free",
-      used: 9,
-      limit: 10,
-      resetsAt: "2027-01-01T00:00:00.000Z",
+  it("does not promise another reset in month five or after expiry", async () => {
+    for (const expired of [false, true]) {
+      mockRpc.mockResolvedValue({
+        data: { ...current, allowed: false, expired, resetsAt: null },
+      });
+      const denied = await consumeQuery("u1", "free");
+      expect(denied.allowed).toBe(false);
+      expect(quotaExceededMessage(denied)).toContain(
+        expired ? "has ended" : "final free month",
+      );
+      expect(quotaExceededMessage(denied)).not.toContain("null");
+    }
+  });
+
+  it("shows one shared count and the signup-based dates without consuming", async () => {
+    mockRpc.mockResolvedValue({ data: { ...current, used: 3 } });
+    const summary = await describeEntitlement("u1", "free");
+    expect(summary.quotas).toEqual({
+      screening: { used: 3, limit: 5 },
+      lookup: { used: 3, limit: 5 },
     });
-    const logs = calls.filter((c) => c.table === "usage_logs");
-    expect(logs).toContainEqual({
-      table: "usage_logs",
-      method: "eq",
-      args: ["user_id", "u1"],
-    });
-    expect(logs).toContainEqual({
-      table: "usage_logs",
-      method: "in",
-      args: ["usage_type", ["orchestrator"]],
-    });
-    expect(logs).toContainEqual({
-      table: "usage_logs",
-      method: "gte",
-      args: ["created_at", "2026-12-01T00:00:00.000Z"],
-    });
-  });
-
-  it("refuses a free user at the cap", async () => {
-    results.usage_logs = { count: 10 };
-    expect((await checkQuota("u1", "screening", "free", NOW)).allowed).toBe(
-      false,
-    );
-  });
-
-  it("counts chat and MCP lookups against the lookup quota", async () => {
-    results.usage_logs = { count: 100 };
-    const q = await checkQuota("u1", "lookup", "free", NOW);
-    expect(q.allowed).toBe(false);
-    expect(calls).toContainEqual({
-      table: "usage_logs",
-      method: "in",
-      args: ["usage_type", ["chat", "mcp_tool", "mcp_extract", "mcp_resource"]],
-    });
-  });
-
-  it("resolves the plan itself when not given one", async () => {
-    results.subscriptions = { data: SUB };
-    expect((await checkQuota("u1", "screening", undefined, NOW)).plan).toBe(
-      "paid",
-    );
-  });
-
-  it("fails open on a database error", async () => {
-    results.usage_logs = { count: null, error: { message: "boom" } };
-    const err = jest.spyOn(console, "error").mockImplementation(() => {});
-    const q = await checkQuota("u1", "screening", "free", NOW);
-    expect(q.allowed).toBe(true);
-    expect(q.used).toBeNull();
-    err.mockRestore();
-  });
-});
-
-describe("describeEntitlement", () => {
-  it("is just the plan for paid and comp", async () => {
-    expect(await describeEntitlement("u1", "paid")).toEqual({ plan: "paid" });
-    expect(await describeEntitlement("u1", "comp")).toEqual({ plan: "comp" });
-  });
-
-  it("carries both quotas for free", async () => {
-    results.usage_logs = { count: 4 };
-    expect(
-      await describeEntitlement("u1", "free", new Date("2026-12-10T00:00:00Z")),
-    ).toEqual({
-      plan: "free",
-      quotas: {
-        screening: { used: 4, limit: 10 },
-        lookup: { used: 4, limit: 10 },
-      },
-      resetsAt: "2027-01-01T00:00:00.000Z",
+    expect(summary.expiresAt).toBe(current.expiresAt);
+    expect(summary.resetsAt).toBe(current.resetsAt);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith("free_query_quota", {
+      p_user_id: "u1",
+      p_consume: false,
     });
   });
-});
 
-describe("messages", () => {
-  it("points at the upgrade page and names the reset", () => {
-    expect(upgradeUrl()).toBe("https://app.test/agents/org?upgrade=1");
-    const msg = quotaExceededMessage("screening", {
-      allowed: false,
-      plan: "free",
-      used: 10,
-      limit: 10,
-      resetsAt: "2027-01-01T00:00:00.000Z",
-    });
-    expect(msg).toContain("10/10 screenings");
-    expect(msg).toContain("https://app.test/agents/org?upgrade=1");
-    expect(msg).toContain("2027-01-01");
-  });
-});
-
-describe("screening count excludes free follow-ups", () => {
-  it("filters out rows tagged followup, keeping untagged ones", async () => {
-    results.usage_logs = { count: 2 };
-    await checkQuota(
-      "u1",
-      "screening",
-      "free",
-      new Date("2026-12-10T12:00:00Z"),
-    );
-    expect(
-      calls.find((c) => c.table === "usage_logs" && c.method === "or")?.args[0],
-    ).toBe("metadata->>followup.is.null,metadata->>followup.neq.true");
-  });
-
-  it("does not apply the follow-up filter to lookups", async () => {
-    results.usage_logs = { count: 2 };
-    await checkQuota("u1", "lookup", "free", new Date("2026-12-10T12:00:00Z"));
-    expect(calls.some((c) => c.method === "or")).toBe(false);
+  it("blocks execution if the plan or reservation cannot be verified", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      results.subscriptions = { error: { message: "offline" } };
+      expect((await consumeQuery("u1")).unavailable).toBe(true);
+      expect(mockRpc).not.toHaveBeenCalled();
+      mockRpc
+        .mockResolvedValueOnce({ error: { code: "offline" } })
+        .mockRejectedValueOnce(new Error("timeout"));
+      for (let i = 0; i < 2; i++) {
+        const q = await consumeQuery("u1", "free");
+        expect(q).toMatchObject({ allowed: false, unavailable: true });
+        expect(quotaExceededMessage(q)).toContain("try again");
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -388,68 +311,8 @@ describe("classifyRun", () => {
     expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
   });
 
-  it("past the per-conversation cap, a turn counts as a screening again", async () => {
-    process.env.FREE_FOLLOWUPS_PER_SCREENING = "3";
-    results.usage_logs = { count: 3 }; // opener + 2 follow-ups so far
-    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(true);
-    results.usage_logs = { count: 4 }; // opener + 3 follow-ups: cap reached
-    expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
-    delete process.env.FREE_FOLLOWUPS_PER_SCREENING;
-  });
-
   it("a failed count reads as not a follow-up", async () => {
     results.usage_logs = { count: null, error: { message: "boom" } };
     expect((await classifyRun("u1", followUp, NOW)).followup).toBe(false);
-  });
-
-  it("followupLimit defaults to 20 and honours the env var", () => {
-    expect(followupLimit()).toBe(20);
-    process.env.FREE_FOLLOWUPS_PER_SCREENING = "5";
-    expect(followupLimit()).toBe(5);
-    process.env.FREE_FOLLOWUPS_PER_SCREENING = "nope";
-    expect(followupLimit()).toBe(20);
-    delete process.env.FREE_FOLLOWUPS_PER_SCREENING;
-  });
-});
-
-describe("checkScreeningQuota", () => {
-  const NOW = new Date("2026-12-10T12:00:00Z");
-  const followUp = [
-    { role: "user", content: "MRI knee" },
-    { role: "assistant", content: "Prior auth required." },
-    { role: "user", content: "And for CPT 73721?" },
-  ];
-
-  it("lets a free follow-up through even at the cap", async () => {
-    // Both counts read the same stub: 1 prior run in this conversation is a
-    // follow-up, so the monthly count is never consulted.
-    results.usage_logs = { count: 1 };
-    process.env.FREE_SCREENINGS_PER_MONTH = "1";
-    const q = await checkScreeningQuota("u1", followUp, "free", NOW);
-    expect(q.allowed).toBe(true);
-    expect(q.plan).toBe("free");
-    expect(calls.some((c) => c.method === "or")).toBe(false);
-  });
-
-  it("falls back to the monthly count for a new screening", async () => {
-    results.usage_logs = { count: 10 };
-    const q = await checkScreeningQuota(
-      "u1",
-      [{ role: "user", content: "CT head" }],
-      "free",
-      NOW,
-    );
-    expect(q).toMatchObject({ allowed: false, used: 10, limit: 10 });
-  });
-
-  it("never classifies for paid users", async () => {
-    const q = await checkScreeningQuota("u1", followUp, "paid", NOW);
-    expect(q.allowed).toBe(true);
-    expect(calls.some((c) => c.table === "usage_logs")).toBe(false);
-  });
-
-  it("resolves the plan when not given", async () => {
-    results.subscriptions = { data: SUB };
-    expect((await checkScreeningQuota("u1", followUp)).plan).toBe("paid");
   });
 });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FREE_OFFER } from "@/lib/billing/freeLimits";
 import { cn } from "@/utils/cn";
 import { ReportPreview } from "./ReportPreview";
 import {
@@ -8,12 +9,11 @@ import {
   btnPrimary,
   btnSecondary,
   muted,
-  plural,
 } from "./shared";
 
-export function Hero({ screenings }: { screenings: number }) {
+export function Hero() {
   const trust = [
-    `${plural(screenings, "free screening")} every month`,
+    FREE_OFFER,
     "No credit card required",
   ];
 

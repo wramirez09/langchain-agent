@@ -194,14 +194,17 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   // Plan + free-plan usage from `/api/org`; drives the account card's subtitle.
   const [entitlement, setEntitlement] = useState<{
     plan: 'paid' | 'comp' | 'free';
+    expired?: boolean;
     quotas?: { screening?: { used: number | null; limit: number } };
   } | null>(null);
-  const screeningQuota = entitlement?.plan === 'free' ? entitlement.quotas?.screening : undefined;
+  const queryQuota = entitlement?.plan === 'free' ? entitlement.quotas?.screening : undefined;
   const accountSubtitle =
     entitlement?.plan === 'free'
-      ? screeningQuota
-        ? `Free · ${screeningQuota.used ?? 0}/${screeningQuota.limit} screenings · Upgrade`
-        : 'Free plan · Upgrade'
+      ? entitlement.expired
+        ? 'Free plan ended · Upgrade'
+        : queryQuota
+          ? `Free · ${queryQuota.used}/${queryQuota.limit} queries · Upgrade`
+          : 'Free plan · Upgrade'
       : 'Billing';
   // "Developer" is a collapsible group header, not a link — it only expands
   // and collapses its children. Open by default so the API rows are visible.

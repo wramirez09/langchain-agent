@@ -1,6 +1,8 @@
+import { FREE_PLAN_TERMS } from "./billing/freeLimits";
+
 export const TERMS_OF_SERVICE = `# Terms of Service
 
-**Last Updated:** April 11, 2026
+**Last Updated:** December 21, 2026
 
 ## 1. Acceptance of Terms
 
@@ -25,7 +27,9 @@ NoteDoctorAiprovides authorization readiness analysis and documentation review t
 ## 4. Subscription and Payment
 
 ### 4.1 Subscription Plans
-- The Service is provided on a subscription basis
+${FREE_PLAN_TERMS}
+
+- Paid plans are provided on a subscription basis
 - Subscription fees are billed in advance on a recurring basis
 - All fees are non-refundable except as required by law
 
@@ -340,11 +344,13 @@ This Privacy Policy was last updated on the date indicated above. Please review 
 
 export const AI_SUBSCRIPTION_AGREEMENT = `# NoteDoctorAiSubscription Agreement
 
-**Last Updated:** April 11, 2026
+**Last Updated:** December 21, 2026
 
 This Agreement is between you and NoteDoctorAiLLC ("AI") and describes the terms and conditions under which AI will make available certain Services, and you will be permitted to use those Services.
 
 BY ACCEPTING THIS AGREEMENT, YOU AGREE TO THESE TERMS AND CONDITIONS. IF YOU DO NOT AGREE, YOU MAY NOT USE THE SERVICES. IN THE EVENT YOU REJECT THIS AGREEMENT WITHIN TEN (10) DAYS OF PURCHASE, YOU MAY REQUEST A FULL REFUND.
+
+${FREE_PLAN_TERMS}
 
 For complete terms, please contact [sales@notedoctor.ai](mailto:sales@notedoctor.ai)
 

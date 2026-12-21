@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FREE_OFFER, FREE_QUERY_TYPES } from "@/lib/billing/freeLimits";
 import { useEffect, useRef, useState } from "react";
 import { Check, FileText, Info, Lock, Mail, Sparkles } from "lucide-react";
 import { LegalDocumentModal } from "@/components/LegalDocumentModal";
@@ -9,9 +10,7 @@ import {
   border,
   linkFocus,
   muted,
-  plural,
   text,
-  type FreeLimits,
 } from "@/components/landing/shared";
 import {
   AI_SUBSCRIPTION_AGREEMENT,
@@ -34,7 +33,6 @@ import { cn } from "@/utils/cn";
 
 export type SignupPlan = "free" | "paid";
 
-type Limits = Pick<FreeLimits, "screenings" | "lookups">;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -73,16 +71,15 @@ const NEXT_STEPS_TAIL = [
   },
 ];
 
-function planSummary(plan: SignupPlan, limits: Limits) {
+function planSummary(plan: SignupPlan) {
   if (plan === "free") {
     return {
       name: "Free",
       price: "$0",
       priceNote: "No credit card required",
       items: [
-        `${plural(limits.screenings, "screening")} a month`,
-        `${plural(limits.lookups, "API and MCP lookup")} a month`,
-        "Follow-up questions included",
+        FREE_OFFER,
+        FREE_QUERY_TYPES,
         "Upgrade to Pro anytime",
       ],
       steps: [
@@ -118,8 +115,8 @@ const eyebrow = "nd-eyebrow m-0 text-[#60a5fa]";
 const panelMuted = "text-[rgba(240,244,255,0.66)]";
 
 /** Always-dark summary panel; it follows the selected plan. */
-function PlanSummary({ plan, limits }: { plan: SignupPlan; limits: Limits }) {
-  const s = planSummary(plan, limits);
+function PlanSummary({ plan }: { plan: SignupPlan }) {
+  const s = planSummary(plan);
   return (
     <aside
       aria-label="Plan summary"
@@ -273,13 +270,11 @@ export function submitNote(
 }
 
 export function SignUpForm({
-  limits,
   initialPlan = "free",
   initialEmail = "",
   initialName = "",
   goToCheckout = (url: string) => window.location.assign(url),
 }: {
-  limits: Limits;
   initialPlan?: SignupPlan;
   initialEmail?: string;
   initialName?: string;
@@ -471,7 +466,7 @@ export function SignUpForm({
                   badge="No credit card"
                   badgeClass="bg-[var(--nd-ok-dim)] text-[color:var(--nd-ok)]"
                   price="$0"
-                  note={`${plural(limits.screenings, "screening")} a month`}
+                  note={FREE_OFFER}
                 />
                 <PlanOption
                   value="paid"
@@ -633,7 +628,7 @@ export function SignUpForm({
         )}
       </div>
 
-      <PlanSummary plan={plan} limits={limits} />
+      <PlanSummary plan={plan} />
 
       {AGREEMENTS.map((doc, i) => (
         <LegalDocumentModal

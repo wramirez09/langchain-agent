@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  *
  * `apiAccess` is kept for older clients and is now always true: every plan,
  * free included, may use the API. `entitlement` carries the plan and, for the
- * free plan, this month's usage against each quota.
+ * free plan, the shared query balance and the end of the free period.
  */
 export async function GET() {
   const s = await requireOrg();

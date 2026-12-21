@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FREE_OFFER, FREE_QUERY_TYPES } from "@/lib/billing/freeLimits";
 import { cn } from "@/utils/cn";
 import {
   LINKS,
@@ -8,9 +9,7 @@ import {
   btnPrimary,
   btnSecondary,
   muted,
-  plural,
   text,
-  type FreeLimits,
 } from "./shared";
 
 type Plan = {
@@ -101,19 +100,18 @@ const perMonth = (amount: string) => (
   </>
 );
 
-export function Pricing({ limits }: { limits: FreeLimits }) {
+export function Pricing() {
   const plans: Plan[] = [
     {
       kicker: "Get started",
       name: "Free",
       blurb: "Screen real requests at no cost.",
       price: perMonth("$0"),
-      note: "Resets on the 1st of every month",
+      note: "Starts at signup. No credit card required.",
       noteDot: "bg-[var(--nd-blue)]",
       features: [
-        `${plural(limits.screenings, "screening")} a month`,
-        "Follow-up questions included",
-        `${plural(limits.lookups, "API and MCP lookup")} a month`,
+        FREE_OFFER,
+        FREE_QUERY_TYPES,
         "Same engine and reports as Pro",
       ],
       cta: { label: "Sign Up Free", href: LINKS.signUp },
@@ -171,8 +169,8 @@ export function Pricing({ limits }: { limits: FreeLimits }) {
           ))}
         </div>
         <p className={cn("m-0 mt-7 text-[13px] leading-[1.5]", muted)}>
-          All prices in USD. Free-plan limits reset on the 1st of each month
-          (UTC).
+          All prices in USD. Free queries renew on your monthly signup anniversary
+          for five months. Unused queries do not roll over.
         </p>
       </div>
     </section>

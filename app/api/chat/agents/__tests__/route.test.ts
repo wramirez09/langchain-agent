@@ -20,7 +20,7 @@ jest.mock('@/lib/usage', () => ({
 const quotaMock = jest.fn()
 const classifyMock = jest.fn()
 jest.mock('@/lib/billing/entitlement', () => ({
-  checkScreeningQuota: (...a: any[]) => quotaMock(...a),
+  consumeQuery: (...a: any[]) => quotaMock(...a),
   classifyRun: (...a: any[]) => classifyMock(...a),
   upgradeUrl: () => 'https://app.test/agents/org?upgrade=1',
 }))
@@ -605,29 +605,37 @@ describe('POST /api/chat/agents — web (streaming)', () => {
 
   it('returns 402 QUOTA_EXCEEDED for a free user over the monthly cap, before any work', async () => {
     quotaMock.mockResolvedValue({
-      allowed: false, plan: 'free', used: 10, limit: 10, resetsAt: '2027-01-01T00:00:00.000Z',
+      allowed: false, plan: 'free', used: 5, limit: 5, resetsAt: '2027-01-01T00:00:00.000Z',
     })
     const res: any = await POST(makeReq({ messages: [{ role: 'user', content: 'hi' }] }))
     expect(res.status).toBe(402)
     expect(await res.json()).toEqual({
       error: 'QUOTA_EXCEEDED',
       requestId: null,
-      used: 10,
-      limit: 10,
+      used: 5,
+      limit: 5,
       resetsAt: '2027-01-01T00:00:00.000Z',
       upgradeUrl: 'https://app.test/agents/org?upgrade=1',
     })
-    // The request's messages go to the gate so a follow-up can pass free.
-    expect(quotaMock).toHaveBeenCalledWith(expect.any(String), [
-      expect.objectContaining({ role: 'user', content: 'hi' }),
-    ])
+    expect(quotaMock).toHaveBeenCalledWith(expect.any(String))
     expect(insertMock).not.toHaveBeenCalled()
+    expect(streamEventsMock).not.toHaveBeenCalled()
+  })
+
+  it('blocks follow-ups after five months without promising a reset', async () => {
+    quotaMock.mockResolvedValue({ allowed: false, expired: true, used: null, limit: 5, resetsAt: null })
+    const res = await POST(makeReq({ messages: [
+      { role: 'user', content: 'first' }, { role: 'assistant', content: 'reply' },
+      { role: 'user', content: 'follow up' },
+    ] }))
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ expired: true, resetsAt: null })
     expect(streamEventsMock).not.toHaveBeenCalled()
   })
 
   it('runs normally for a free user under the cap', async () => {
     quotaMock.mockResolvedValue({
-      allowed: true, plan: 'free', used: 3, limit: 10, resetsAt: '2027-01-01T00:00:00.000Z',
+      allowed: true, plan: 'free', used: 3, limit: 5, resetsAt: '2027-01-01T00:00:00.000Z',
     })
     streamEventsMock.mockReturnValue(eventsFromContent(['ok']))
     const res = await POST(makeReq({ messages: [{ role: 'user', content: 'hi' }] }))

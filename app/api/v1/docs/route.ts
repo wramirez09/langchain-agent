@@ -437,8 +437,8 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
     <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, and
     <code>X-RateLimit-Reset</code> (unix seconds at which the window resets). A
     <code>429</code> also includes <code>Retry-After</code> (seconds). Requests rejected earlier
-    (<code>401</code>, <code>402</code>, <code>403</code>) don't consume budget and carry no
-    rate-limit headers.</p>
+    (<code>401</code>, <code>403</code>) don't consume budget and carry no
+    rate-limit headers. The monthly quota check follows rate limiting and replay detection.</p>
   </section>
 
   <section id="idempotency">
@@ -477,7 +477,7 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
       <tr><th>Status</th><th>code</th><th>Meaning</th></tr>
       <tr><td><span class="status s-4xx">400</span></td><td><code>invalid_json</code> / <code>invalid_request</code></td><td>Body was malformed or failed validation, or the <code>Idempotency-Key</code> exceeded 255 characters.</td></tr>
       <tr><td><span class="status s-401">401</span></td><td><code>unauthorized</code></td><td>Missing, malformed, revoked, or expired key.</td></tr>
-      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free plan only: this month's allowance is used up (screenings for <code>/v1/agents</code>, lookups for <code>/v1/chat</code>). A screening is the first message of a conversation; follow-up turns that resend its history are free, up to a per-conversation limit. The error carries <code>used</code>, <code>limit</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. Paid plans have no monthly cap.</td></tr>
+      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free accounts share 5 queries per month across screenings, follow-ups and API/MCP lookups for 5 months from signup. This response means the allowance is spent or the free period has ended. The error carries <code>used</code>, <code>limit</code>, <code>expired</code>, <code>expiresAt</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. The reset follows the monthly signup anniversary and is null when there is no further renewal. Paid plans have no monthly cap.</td></tr>
       <tr><td><span class="status s-403">403</span></td><td><code>forbidden</code></td><td>Key is not scoped for this endpoint.</td></tr>
       <tr><td><span class="status s-4xx">409</span></td><td><code>idempotency_in_progress</code></td><td>A request with this Idempotency-Key is still running.</td></tr>
       <tr><td><span class="status s-4xx">422</span></td><td><code>idempotency_key_reuse</code></td><td>This Idempotency-Key was already used with a different body.</td></tr>

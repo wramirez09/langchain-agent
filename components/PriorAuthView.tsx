@@ -177,13 +177,13 @@ export function PriorAuthView({
       const quota = parseQuotaExceeded(error);
       if (quota) {
         toast.error(
-          quota.limit != null
-            ? `You've used all ${quota.limit} free screenings this month.`
-            : "You've used all your free screenings this month.",
+          quota.expired
+            ? "Your five-month free plan has ended."
+            : "You’ve used all your free queries this month.",
           {
             description: quota.resetsAt
-              ? `Your allowance resets ${new Date(quota.resetsAt).toLocaleDateString()}. Upgrade for unlimited screenings.`
-              : "Upgrade for unlimited screenings.",
+              ? `Your allowance resets ${new Date(quota.resetsAt).toLocaleString()}. Upgrade to continue now.`
+              : "Upgrade to Pro to keep running queries.",
             action: { label: "Upgrade", onClick: () => void openBillingPortal() },
             duration: 15000,
           },

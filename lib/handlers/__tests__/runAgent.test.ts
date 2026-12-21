@@ -118,7 +118,7 @@ describe('runAgent — server-side PHI redaction', () => {
   })
 })
 
-describe('runAgent — usage tags for the free-plan count', () => {
+describe('runAgent — conversation usage tags', () => {
   const { reportUsage } = jest.requireMock('@/lib/usage') as { reportUsage: jest.Mock }
 
   beforeEach(() => {
@@ -139,7 +139,7 @@ describe('runAgent — usage tags for the free-plan count', () => {
     const params = { ...baseParams(), identity: { userId: 'u1', source: 'mobile' } } as any
     await runAgent(params)
     await flush()
-    // Classified from the request as sent: the same input the quota gate saw.
+    // Classified from the request as sent for usage reporting.
     expect(classifyMock).toHaveBeenCalledWith('u1', params.messages)
     expect(reportUsage).toHaveBeenCalledWith(
       expect.objectContaining({

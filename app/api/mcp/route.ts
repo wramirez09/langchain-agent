@@ -64,7 +64,7 @@ async function handle(req: Request): Promise<Response> {
   /* ---------- PLAN ----------
    * Resolve the plan only. Free-plan quota is spent per tool call (ctx.quota),
    * so `tools/list`, `whoami` and `usage` keep working for a capped caller. */
-  const gate = await planGate(authed.createdBy, null, authed.tier);
+  const gate = await planGate(authed.createdBy, authed.tier);
   if (!gate.ok) return gate.response;
   const auth = { ...authed, plan: gate.plan, tier: gate.tier };
 

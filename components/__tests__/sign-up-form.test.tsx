@@ -21,7 +21,6 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SignUpForm, submitNote } from "../sign-up-form";
 
-const limits = { screenings: 10, lookups: 10 };
 const DOCS = [
   "Terms of Service",
   "Privacy Policy",
@@ -62,12 +61,12 @@ describe("SignUpForm", () => {
   });
 
   it("starts on the Free plan and shows the free limits", () => {
-    render(<SignUpForm limits={{ screenings: 3, lookups: 1 }} />);
+    render(<SignUpForm />);
     expect(screen.getByRole("radio", { name: /Free/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Pro/ })).not.toBeChecked();
-    expect(screen.getAllByText("3 screenings a month")).toHaveLength(2);
+    expect(screen.getAllByText("5 queries a month for 5 months")).toHaveLength(2);
     expect(
-      screen.getByText("1 API and MCP lookup a month"),
+      screen.getByText("Screenings, follow-ups and API/MCP lookups share this allowance."),
     ).toBeInTheDocument();
     expect(screen.getByText("Verify your email")).toBeInTheDocument();
     expect(submitButton()).toHaveTextContent("Create Free Account");
@@ -76,7 +75,6 @@ describe("SignUpForm", () => {
   it("preselects Pro and prefills from props", () => {
     render(
       <SignUpForm
-        limits={limits}
         initialPlan="paid"
         initialEmail="a@b.com"
         initialName="Al"
@@ -92,7 +90,7 @@ describe("SignUpForm", () => {
 
   it("switches the summary when the plan changes", async () => {
     const user = userEvent.setup();
-    render(<SignUpForm limits={limits} />);
+    render(<SignUpForm />);
     await user.click(screen.getByRole("radio", { name: /Pro/ }));
     expect(screen.getByText("NoteDoctor Pro")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /Free/ }));
@@ -101,7 +99,7 @@ describe("SignUpForm", () => {
 
   it("keeps submit disabled until name, email and all agreements are in", async () => {
     const user = userEvent.setup();
-    render(<SignUpForm limits={limits} />);
+    render(<SignUpForm />);
     expect(submitButton()).toBeDisabled();
     expect(screen.getByText("0 of 3 accepted")).toBeInTheDocument();
 
@@ -129,7 +127,7 @@ describe("SignUpForm", () => {
     const fetchMock = jest.fn(() => jsonResponse(200, { ok: true }));
     global.fetch = fetchMock as unknown as typeof fetch;
     const user = userEvent.setup();
-    render(<SignUpForm limits={limits} />);
+    render(<SignUpForm />);
 
     await fillAndAccept(user);
     await user.click(submitButton());
@@ -169,7 +167,7 @@ describe("SignUpForm", () => {
       }),
     ) as unknown as typeof fetch;
     const user = userEvent.setup();
-    render(<SignUpForm limits={limits} />);
+    render(<SignUpForm />);
 
     await fillAndAccept(user);
     await user.click(submitButton());
@@ -189,7 +187,7 @@ describe("SignUpForm", () => {
       }),
     ) as unknown as typeof fetch;
     const user = userEvent.setup();
-    render(<SignUpForm limits={limits} />);
+    render(<SignUpForm />);
 
     await fillAndAccept(user);
     await user.click(submitButton());
@@ -211,7 +209,6 @@ describe("SignUpForm", () => {
       const user = userEvent.setup();
       render(
         <SignUpForm
-          limits={limits}
           initialPlan="paid"
           goToCheckout={goToCheckout}
         />,
@@ -243,7 +240,7 @@ describe("SignUpForm", () => {
       ) as unknown as typeof fetch;
       const user = userEvent.setup();
       render(
-        <SignUpForm limits={limits} initialPlan="paid" goToCheckout={goToCheckout} />,
+        <SignUpForm initialPlan="paid" goToCheckout={goToCheckout} />,
       );
       await fillAndAccept(user);
       await user.click(submitButton());
@@ -265,7 +262,7 @@ describe("SignUpForm", () => {
         jsonResponse(500, {}),
       ) as unknown as typeof fetch;
       const user = userEvent.setup();
-      render(<SignUpForm limits={limits} initialPlan="paid" />);
+      render(<SignUpForm initialPlan="paid" />);
 
       await fillAndAccept(user);
       await user.click(submitButton());
@@ -284,7 +281,6 @@ describe("SignUpForm", () => {
       const user = userEvent.setup();
       render(
         <SignUpForm
-          limits={limits}
           initialPlan="paid"
           goToCheckout={goToCheckout}
         />,

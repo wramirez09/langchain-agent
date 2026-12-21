@@ -17,17 +17,6 @@ export const LINKS = {
   contact: "https://notedoctor.ai/contact",
 } as const;
 
-export type FreeLimits = {
-  screenings: number;
-  lookups: number;
-  followups: number;
-};
-
-/** "1 screening" / "10 screenings". */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 export const text = "text-[color:var(--nd-text)]";
 export const muted = "text-[color:var(--nd-muted)]";
 export const accent = "text-[color:var(--nd-blue-mid)]";

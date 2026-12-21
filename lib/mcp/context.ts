@@ -21,11 +21,7 @@ export type McpCallContext = {
    * per call rather than at the route so `tools/list`, `whoami` and `usage`
    * keep working for a capped user.
    */
-  quota: (
-    kind: QuotaKind,
-    /** For a screening: the request's messages, so a follow-up passes free. */
-    messages?: readonly unknown[],
-  ) => Promise<string | null>;
+  quota: (kind: QuotaKind) => Promise<string | null>;
 };
 
 /** Usage types billed by this surface. Keep in sync with `usage.repo`'s `mcp` bucket. */
@@ -53,17 +49,11 @@ export function buildCallContext(auth: McpAuthContext): McpCallContext {
           .catch(() => undefined),
       );
     },
-    quota: async (kind: QuotaKind, messages?: readonly unknown[]) => {
-      // Paid and comp callers never touch the database here.
+    quota: async () => {
       if (auth.plan && auth.plan !== "free") return null;
-      // Lazy for the same reason as `meter`: entitlement reaches supabaseAdmin.
-      const { checkQuota, checkScreeningQuota, quotaExceededMessage } =
-        await import("@/lib/billing/entitlement");
-      const q =
-        kind === "screening" && messages
-          ? await checkScreeningQuota(auth.createdBy, messages, auth.plan)
-          : await checkQuota(auth.createdBy, kind, auth.plan);
-      return q.allowed ? null : quotaExceededMessage(kind, q);
+      const { consumeQuery, quotaExceededMessage } = await import("@/lib/billing/entitlement");
+      const q = await consumeQuery(auth.createdBy, auth.plan);
+      return q.allowed ? null : quotaExceededMessage(q);
     },
   };
 }

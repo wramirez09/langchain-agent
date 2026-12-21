@@ -6,13 +6,15 @@ const resolveMock = jest.fn()
 const rateMock = jest.fn()
 const runChatMock = jest.fn()
 const accessMock = jest.fn()
+const quotaMock = jest.fn()
+beforeEach(() => { quotaMock.mockReset().mockResolvedValue(null) })
 
 jest.mock('@/lib/auth/resolveApiAuth', () => ({
   resolveApiAuth: (...a: any[]) => resolveMock(...a),
   touchApiKey: jest.fn(),
 }))
 jest.mock('@/lib/rateLimit', () => ({ checkRateLimit: (...a: any[]) => rateMock(...a) }))
-jest.mock('@/lib/billing/planGate', () => ({ planGate: (...a: any[]) => accessMock(...a) }))
+jest.mock('@/lib/billing/planGate', () => ({ planGate: (...a: any[]) => accessMock(...a), quotaGate: (...a: any[]) => quotaMock(...a) }))
 jest.mock('@/lib/handlers/runChat', () => ({
   runChat: (...a: any[]) => runChatMock(...a),
   ChatStreamError: class ChatStreamError extends Error {},
@@ -54,7 +56,7 @@ const stream = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder()
 describe('POST /api/v1/chat — gate rails', () => {
   beforeEach(() => {
     resolveMock.mockReset(); rateMock.mockReset(); runChatMock.mockReset(); accessMock.mockReset()
-    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
+    accessMock.mockImplementation(async (_u: string, tier: string) => ({ ok: true, plan: 'paid', tier }))
   })
 
   it('401 for an invalid key (never runs chat)', async () => {
@@ -74,7 +76,9 @@ describe('POST /api/v1/chat — gate rails', () => {
 
   it('402 when a free caller is over the lookup quota', async () => {
     resolveMock.mockResolvedValue(authFor(['chat']))
-    accessMock.mockResolvedValue({ ok: false, response: new Response(JSON.stringify({ error: { code: 'quota_exceeded' } }), { status: 402 }) })
+    accessMock.mockResolvedValue({ ok: true, plan: 'free', tier: 'free' })
+    rateMock.mockResolvedValue(okLimit)
+    quotaMock.mockResolvedValue(new Response('{}', { status: 402 }))
     const r = await POST(req())
     expect(r.status).toBe(402)
     expect(runChatMock).not.toHaveBeenCalled()
@@ -94,6 +98,7 @@ describe('POST /api/v1/chat — gate rails', () => {
     rateMock.mockResolvedValue(okLimit)
     const r = await POST(req({ messages: [] }))
     expect(r.status).toBe(400)
+    expect(quotaMock).not.toHaveBeenCalled()
     expect(runChatMock).not.toHaveBeenCalled()
   })
 
@@ -151,7 +156,7 @@ describe('POST /api/v1/chat — idempotency', () => {
   beforeEach(() => {
     redisStore.clear()
     resolveMock.mockReset(); rateMock.mockReset(); runChatMock.mockReset(); accessMock.mockReset()
-    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
+    accessMock.mockImplementation(async (_u: string, tier: string) => ({ ok: true, plan: 'paid', tier }))
     resolveMock.mockResolvedValue(authFor(['chat']))
     rateMock.mockResolvedValue(okLimit)
     runChatMock.mockImplementation(async () => stream())
@@ -164,6 +169,7 @@ describe('POST /api/v1/chat — idempotency', () => {
 
     const second = await POST(req(body, { 'idempotency-key': 'abc' }))
     expect(second.status).toBe(200)
+    expect(quotaMock).toHaveBeenCalledTimes(1)
     expect(second.headers.get('Idempotency-Replayed')).toBe('true')
     expect(await second.json()).toEqual({ message: { role: 'assistant', content: 'hi' } })
     expect(runChatMock).toHaveBeenCalledTimes(1)
@@ -198,6 +204,7 @@ describe('POST /api/v1/chat — idempotency', () => {
   it('rejects an over-long Idempotency-Key before doing any work', async () => {
     const r = await POST(req(body, { 'idempotency-key': 'x'.repeat(256) }))
     expect(r.status).toBe(400)
+    expect(quotaMock).not.toHaveBeenCalled()
     expect(runChatMock).not.toHaveBeenCalled()
   })
 })

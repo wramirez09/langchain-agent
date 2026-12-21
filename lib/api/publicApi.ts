@@ -22,7 +22,12 @@ export function rateLimitHeaders(r: RateLimitResult): Record<string, string> {
 
 /** The uniform 429 every public route returns. Headers already include Retry-After. */
 export function rateLimitedResponse(r: RateLimitResult): Response {
-  return apiError("rate_limited", "Rate limit exceeded.", 429, rateLimitHeaders(r));
+  return apiError(
+    "rate_limited",
+    "Rate limit exceeded.",
+    429,
+    rateLimitHeaders(r),
+  );
 }
 
 /**
@@ -31,7 +36,13 @@ export function rateLimitedResponse(r: RateLimitResult): Response {
  */
 export function quotaExceededResponse(
   message: string,
-  q: { used: number | null; limit: number | null; resetsAt: string | null },
+  q: {
+    used: number | null;
+    limit: number | null;
+    resetsAt: string | null;
+    expiresAt?: string;
+    expired?: boolean;
+  },
   upgradeUrl: string,
   extraHeaders: Record<string, string> = {},
 ): Response {
@@ -44,6 +55,8 @@ export function quotaExceededResponse(
         used: q.used,
         limit: q.limit,
         resetsAt: q.resetsAt,
+        expiresAt: q.expiresAt,
+        expired: q.expired,
         upgradeUrl,
       },
     },

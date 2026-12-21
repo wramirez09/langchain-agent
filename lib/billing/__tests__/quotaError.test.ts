@@ -9,6 +9,7 @@ const BODY = {
   upgradeUrl: "https://app.test/agents/org?upgrade=1",
 };
 const PARSED = {
+  expired: false,
   used: 10,
   limit: 10,
   resetsAt: "2027-01-01T00:00:00.000Z",
@@ -25,8 +26,15 @@ describe("parseQuotaExceeded", () => {
     expect(parseQuotaExceeded(BODY)).toEqual(PARSED);
   });
 
+  it("distinguishes expiry from the last monthly cap", () => {
+    expect(
+      parseQuotaExceeded({ ...BODY, expired: true, resetsAt: null })?.expired,
+    ).toBe(true);
+  });
+
   it("tolerates missing numbers", () => {
     expect(parseQuotaExceeded({ error: "QUOTA_EXCEEDED" })).toEqual({
+      expired: false,
       used: null,
       limit: null,
       resetsAt: null,

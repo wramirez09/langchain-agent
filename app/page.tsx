@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/server";
-import { followupLimit, freeLimit } from "@/lib/billing/freeLimits";
+import { FREE_OFFER } from "@/lib/billing/freeLimits";
 import { ClosingCta } from "@/components/landing/ClosingCta";
 import { Faq, type FaqItem } from "@/components/landing/Faq";
 import { Features } from "@/components/landing/Features";
@@ -10,21 +10,20 @@ import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { Pricing } from "@/components/landing/Pricing";
 import { Problem } from "@/components/landing/Problem";
-import { plural, type FreeLimits } from "@/components/landing/shared";
 
-function faqItems({ screenings, lookups, followups }: FreeLimits): FaqItem[] {
+function faqItems(): FaqItem[] {
   return [
     {
       q: "Is the free plan really free?",
-      a: `Yes. Sign up with your email — no credit card. You get ${plural(screenings, "screening")} and ${plural(lookups, "API and MCP lookup")} every month, and the count resets on the 1st.`,
+      a: `Yes. You get ${FREE_OFFER} from signup. No credit card is required, and you won’t be charged when the free period ends.`,
     },
     {
-      q: "What counts as a screening?",
-      a: `A screening is the first message of a case. Follow-up questions about the same case don't use another screening, up to ${followups} per case.`,
+      q: "What counts as a query?",
+      a: "Each screening, follow-up question or API/MCP lookup uses one query when it starts. Your account shares one allowance across the app, API and MCP.",
     },
     {
       q: "What happens when I reach the limit?",
-      a: "New screenings pause until your allowance resets on the 1st of the month. You can upgrade to Pro from your dashboard at any time for unlimited screenings.",
+      a: "Your allowance renews on your monthly signup anniversary for five months. Unused queries don’t roll over. After the fifth month, upgrade to Pro to keep running queries.",
     },
     {
       q: "Which payers and guidelines are covered?",
@@ -56,14 +55,6 @@ export default async function Home({
   } = await supabase.auth.getSession();
   if (session) redirect("/agents");
 
-  // Read per request from the env (FREE_SCREENINGS_PER_MONTH, …), so the page
-  // always shows the caps the quota gate actually enforces.
-  const limits: FreeLimits = {
-    screenings: freeLimit("screening"),
-    lookups: freeLimit("lookup"),
-    followups: followupLimit(),
-  };
-
   // The root layout pins the body to 100dvh and wraps pages in an
   // overflow-hidden box, so the landing page is its own scroll container;
   // the sticky header lives inside it. TopBar and Footer skip `/`.
@@ -71,12 +62,12 @@ export default async function Home({
     <div className="nd-landing h-full overflow-y-auto overflow-x-hidden motion-safe:scroll-smooth">
       <LandingHeader />
       <main>
-        <Hero screenings={limits.screenings} />
+        <Hero />
         <Problem />
         <HowItWorks />
         <Features />
-        <Pricing limits={limits} />
-        <Faq items={faqItems(limits)} />
+        <Pricing />
+        <Faq items={faqItems()} />
         <ClosingCta />
       </main>
       <LandingFooter />

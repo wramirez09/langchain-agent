@@ -1,3 +1,5 @@
+> Historical design brief. Current free plan terms supersede the old allowances below. See `lib/billing/freeLimits.ts` and `docs/PUBLIC_API_LAUNCH.md`.
+
 # NoteDoctor.AI landing and sign-up pages: build brief for Claude Code
 
 Replace the app's home page (`app/page.tsx`) with the approved landing page, and redesign `/auth/sign-up` as one sign-up / subscribe page. Both come in light and dark themes. Both designs were approved on Dec 12.

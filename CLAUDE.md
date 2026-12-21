@@ -221,24 +221,22 @@ user on" and "which subscription do we bill" — `getActiveSubscription()` feeds
 - **paid**: a `subscriptions` row in `active`/`trialing`/`past_due`.
 - **comp**: a `plan_overrides` row (admin-created accounts) — unlimited,
   never metered. Set it in the Supabase dashboard for new admin-created users.
-- **free**: everyone else, canceled subscribers included. Capped per UTC month
-  by counting the user's own `usage_logs` (`screening` = `orchestrator`;
-  `lookup` = `chat` + `mcp_*`). `reportUsage` logs every call whether or not
-  Stripe is billed, which is what makes the count possible.
-- A free **screening is the first message of a conversation**; follow-ups are
-  free. The web client sends no thread id, so `classifyRun` keys a
-  conversation on a salted hash of its first user message, tagged on each
-  `orchestrator` row as `metadata.conversation` / `metadata.followup`. A turn
-  is a follow-up only if its history has an assistant reply AND the server
-  already logged a run for that key this month (a forged history can't fake
-  that), capped at `FREE_FOLLOWUPS_PER_SCREENING` per conversation. Paid
-  billing is untouched: every run is still metered.
+- **free** — all other accounts, including canceled subscribers. Each user gets
+  five queries per month for five consecutive months from account creation.
+  Screenings, follow-ups, chat and MCP lookups use one shared balance.
+  The UTC signup anniversary anchors each reset. Shorter months use their
+  last day. The fifth period has no further reset.
 
-Enforcement: `planGate()` is the PLAN stage of `/v1/*` (402 `quota_exceeded`,
-and the `free` rate-limit tier); the MCP route resolves the plan only and each
-tool calls `ctx.quota()` so `tools/list`/`whoami`/`usage` keep working at the
-cap; `/api/chat/agents` returns `{ error: "QUOTA_EXCEEDED" }` (402). The count
-is of completed runs, so concurrent runs can overshoot slightly — accepted.
+Apply `supabase/migrations/20261221120000_free_query_quota.sql` before deploying
+the app. Do not rerun the original free-tier backfill. It would grant comp
+access to newer free accounts. The old quota environment variables are unused.
+
+The service-role RPC `free_query_quota` reserves one slot per accepted request
+after validation and idempotency replay checks, before starting work. Requests
+that have started still count if interrupted. On first use in a period, existing
+usage logs in that period count toward the cap. Reading the balance never spends
+a slot. A denied query returns HTTP 402 or an MCP tool error. If the plan or
+quota cannot be verified, query execution stops. Upgrades remain available.
 
 Free signup skips Stripe: `/api/auth/free-signup` (Supabase email link,
 per-IP limited) → `/auth/callback` → password form with `?welcome=1` →

@@ -1,3 +1,4 @@
+import { FREE_PLAN_TERMS } from "@/lib/billing/freeLimits";
 import Link from 'next/link';
 import { ChevronLeft, Clock } from 'lucide-react';
 import { LegalDocToc } from '@/components/legal/LegalDocToc';
@@ -46,7 +47,7 @@ export default function TermsPage() {
             <h1>Terms of Service</h1>
             <span className={styles.updated}>
               <Clock />
-              Last updated April 11, 2026
+              Last updated December 21, 2026
             </span>
           </div>
 
@@ -98,8 +99,9 @@ export default function TermsPage() {
               <span className={styles.num}>4</span> Subscription and Payment
             </h2>
             <h3>4.1 Subscription Plans</h3>
+            <p>{FREE_PLAN_TERMS}</p>
             <ul>
-              <li>The Service is provided on a subscription basis</li>
+              <li>Paid plans are provided on a subscription basis</li>
               <li>Subscription fees are billed in advance on a recurring basis</li>
               <li>All fees are non-refundable except as required by law</li>
             </ul>

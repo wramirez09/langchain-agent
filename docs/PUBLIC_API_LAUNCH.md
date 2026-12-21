@@ -75,10 +75,22 @@ user may call the API and hold keys. What varies is the plan:
   (past_due keeps access while Stripe retries the card). Unlimited; metered.
 - **comp** — a `plan_overrides` row (admin-created accounts). Unlimited; never
   metered.
-- **free** — everyone else, including canceled subscribers. Capped per UTC month
-  (`FREE_SCREENINGS_PER_MONTH`, `FREE_LOOKUPS_PER_MONTH`) by counting their own
-  `usage_logs` rows; over the cap `/v1/*` returns **402 `quota_exceeded`** and
-  MCP tools return a tool error. Free callers also get the `free` rate-limit tier.
+- **free** — all other accounts, including canceled subscribers. Each user gets
+  five queries per month for five consecutive months from account creation.
+  Screenings, follow-ups, chat and MCP lookups use one shared balance.
+  The UTC signup anniversary anchors each reset. Shorter months use their
+  last day. The fifth period has no further reset.
+
+Apply `supabase/migrations/20261221120000_free_query_quota.sql` before deploying
+the app. Do not rerun the original free-tier backfill. It would grant comp
+access to newer free accounts. The old quota environment variables are unused.
+
+The service-role RPC `free_query_quota` reserves one slot per accepted request
+after validation and idempotency replay checks, before starting work. Requests
+that have started still count if interrupted. On first use in a period, existing
+usage logs in that period count toward the cap. Reading the balance never spends
+a slot. A denied query returns HTTP 402 or an MCP tool error. If the plan or
+quota cannot be verified, query execution stops. Upgrades remain available.
 
 `subscriptions.api_access` and `.tier` are still written by the Stripe webhook
 from plan metadata, but **nothing reads them for entitlement**.

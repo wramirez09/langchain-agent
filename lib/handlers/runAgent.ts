@@ -202,10 +202,8 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
     },
   };
 
-  // Every run is metered (paid billing is per run). The row is also tagged
-  // with its conversation and whether it is a follow-up, which is what the
-  // free plan's screening count reads (lib/billing/entitlement#classifyRun).
-  // Classified from the request as sent, the same input the quota gate saw.
+  // Preserve conversation metadata for reporting. Free queries have already
+  // been reserved at the route or MCP boundary, including follow-ups.
   const meterUsage = () =>
     void (async () => {
       const run = await classifyRun(identity.userId, params.messages).catch(

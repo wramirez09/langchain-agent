@@ -43,7 +43,7 @@ describe('POST /api/v1/agents — gate rails', () => {
     rateMock.mockReset()
     runAgentMock.mockReset()
     accessMock.mockReset()
-    accessMock.mockImplementation(async (_u: string, _k: unknown, tier: string) => ({ ok: true, plan: 'paid', tier }))
+    accessMock.mockImplementation(async (_u: string, tier: string) => ({ ok: true, plan: 'paid', tier }))
     quotaMock.mockReset()
     quotaMock.mockResolvedValue(null)
   })
@@ -53,8 +53,8 @@ describe('POST /api/v1/agents — gate rails', () => {
     rateMock.mockResolvedValue(okLimit)
     runAgentMock.mockResolvedValue(new Response('{}', { status: 200 }))
     await POST(req())
-    expect(accessMock).toHaveBeenCalledWith('u1', null, 'standard')
-    expect(quotaMock).toHaveBeenCalledWith('u1', 'screening', 'paid', [{ role: 'user', content: 'hi' }])
+    expect(accessMock).toHaveBeenCalledWith('u1', 'standard')
+    expect(quotaMock).toHaveBeenCalledWith('u1', 'paid')
   })
 
   it('402 when a free caller is over the screening quota', async () => {

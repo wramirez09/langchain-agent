@@ -1,41 +1,9 @@
-/**
- * Free-plan allowances, read from the environment.
- *
- * Pure on purpose: `entitlement.ts` imports `lib/supabaseAdmin`, which throws
- * at import time without `SUPABASE_SERVICE_ROLE_KEY`. The public landing page
- * shows these numbers and must not pull the admin client in to do it, so
- * they live here and `entitlement.ts` re-exports them.
- */
+// Keep these public terms in sync with the free_query_quota migration.
+// Old per-surface environment overrides must not raise the shared cap.
+export const FREE_QUERIES = 5;
+export const FREE_MONTHS = 5;
+export const FREE_OFFER = `${FREE_QUERIES} queries a month for ${FREE_MONTHS} months`;
+export const FREE_QUERY_TYPES =
+  "Screenings, follow-ups and API/MCP lookups share this allowance.";
 
-export type QuotaKind = "screening" | "lookup";
-
-const DEFAULT_LIMITS: Record<QuotaKind, number> = {
-  screening: 10,
-  lookup: 10,
-};
-const LIMIT_ENV: Record<QuotaKind, string> = {
-  screening: "FREE_SCREENINGS_PER_MONTH",
-  lookup: "FREE_LOOKUPS_PER_MONTH",
-};
-
-const DEFAULT_FOLLOWUPS_PER_SCREENING = 20;
-
-/** A non-negative integer from the env var, or `fallback` if unset/invalid. */
-function envCount(name: string, fallback: number): number {
-  const raw = process.env[name];
-  const n = raw === undefined || raw === "" ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
-}
-
-/** Monthly free-plan allowance for `kind`. */
-export function freeLimit(kind: QuotaKind): number {
-  return envCount(LIMIT_ENV[kind], DEFAULT_LIMITS[kind]);
-}
-
-/** Follow-up turns per conversation before a run counts as a new screening. */
-export function followupLimit(): number {
-  return envCount(
-    "FREE_FOLLOWUPS_PER_SCREENING",
-    DEFAULT_FOLLOWUPS_PER_SCREENING,
-  );
-}
+export const FREE_PLAN_TERMS = `The free plan includes up to ${FREE_QUERIES} queries per month for ${FREE_MONTHS} consecutive months from account signup. Screenings, follow-up questions and API or MCP lookups count toward the same limit. Each query counts when it starts. The allowance renews at the original signup time in UTC on the same day each month, or on the last day of shorter months. Unused queries do not carry over. After five months, you must upgrade to continue running queries. The free plan does not convert automatically to a paid subscription.`;

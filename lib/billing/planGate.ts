@@ -1,12 +1,10 @@
-import { quotaExceededResponse } from "@/lib/api/publicApi";
+import { apiError, quotaExceededResponse } from "@/lib/api/publicApi";
 import {
-  checkQuota,
-  checkScreeningQuota,
+  consumeQuery,
   getEntitlement,
   quotaExceededMessage,
   upgradeUrl,
   type Plan,
-  type QuotaKind,
 } from "@/lib/billing/entitlement";
 
 /**
@@ -25,20 +23,23 @@ export type PlanGateResult =
 /**
  * The PLAN stage of every public route (auth → scope → PLAN → rate limit).
  *
- * Every signed-up user may call the API; free users are capped per month. Pass
- * `kind: null` to resolve the plan without spending quota — the MCP route does
- * that and checks quota per tool call instead, so `tools/list`, `whoami` and
- * `usage` keep working for a capped user.
+ * This step never spends quota. REST gates run after validation and replay
+ * detection. MCP gates run per query so discovery and account tools stay usable.
  */
 export async function planGate(
   userId: string,
-  kind: QuotaKind | null,
   tier: string,
 ): Promise<PlanGateResult> {
-  const { plan } = await getEntitlement(userId);
-  if (kind) {
-    const denied = await quotaGate(userId, kind, plan);
-    if (denied) return { ok: false, response: denied };
+  const { plan, degraded } = await getEntitlement(userId);
+  if (degraded) {
+    return {
+      ok: false,
+      response: apiError(
+        "quota_unavailable",
+        "Unable to verify your plan. Please try again later.",
+        503,
+      ),
+    };
   }
   return { ok: true, plan, tier: effectiveTier(plan, tier) };
 }
@@ -51,16 +52,12 @@ export async function planGate(
  */
 export async function quotaGate(
   userId: string,
-  kind: QuotaKind,
   plan: Plan,
-  /** For a screening: the request's messages, so a follow-up passes free. */
-  messages?: readonly unknown[],
 ): Promise<Response | null> {
   if (plan !== "free") return null;
-  const q =
-    kind === "screening" && messages
-      ? await checkScreeningQuota(userId, messages, plan)
-      : await checkQuota(userId, kind, plan);
+  const q = await consumeQuery(userId, plan);
   if (q.allowed) return null;
-  return quotaExceededResponse(quotaExceededMessage(kind, q), q, upgradeUrl());
+  if (q.unavailable)
+    return apiError("quota_unavailable", quotaExceededMessage(q), 503);
+  return quotaExceededResponse(quotaExceededMessage(q), q, upgradeUrl());
 }

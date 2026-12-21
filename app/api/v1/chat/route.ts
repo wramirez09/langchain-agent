@@ -5,7 +5,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { resolveApiAuth, touchApiKey } from "@/lib/auth/resolveApiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { planGate } from "@/lib/billing/planGate";
+import { planGate, quotaGate } from "@/lib/billing/planGate";
 import { runChat, ChatStreamError } from "@/lib/handlers/runChat";
 import {
   apiError,
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     return apiError("forbidden", "This key is not scoped for the chat endpoint.", 403);
   }
 
-  const gate = await planGate(auth.createdBy, "lookup", auth.tier);
+  const gate = await planGate(auth.createdBy, auth.tier);
   if (!gate.ok) return gate.response;
 
   const rl = await checkRateLimit(auth.orgId, auth.apiKeyId, gate.tier);
@@ -97,6 +97,9 @@ export async function POST(req: NextRequest) {
   });
   if (idem.kind === "replay" || idem.kind === "conflict") return idem.response;
   const commit = idem.kind === "proceed" ? idem.commit : async (r: Response) => r;
+
+  const denied = await quotaGate(auth.createdBy, gate.plan);
+  if (denied) return commit(denied);
 
   waitUntil(touchApiKey(auth.apiKeyId));
 

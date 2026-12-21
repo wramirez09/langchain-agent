@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { freeLimit } from "@/lib/billing/freeLimits";
 import { SignUpFooter, SignUpHeader } from "@/components/landing/SignUpHeader";
 import { muted } from "@/components/landing/shared";
 import { SignUpForm, type SignupPlan } from "@/components/sign-up-form";
@@ -26,13 +25,6 @@ export default async function Page({
 }) {
   const { plan, email, name } = await searchParams;
 
-  // Read per request, like the landing page, so the page shows the caps the
-  // quota gate actually enforces.
-  const limits = {
-    screenings: freeLimit("screening"),
-    lookups: freeLimit("lookup"),
-  };
-
   // The root layout pins the body to 100dvh inside an overflow-hidden box, so
   // this page is its own scroll container. TopBar and Footer skip this route.
   return (
@@ -57,7 +49,6 @@ export default async function Page({
             screening. You can switch plans anytime.
           </p>
           <SignUpForm
-            limits={limits}
             initialPlan={planFrom(plan)}
             initialEmail={email ?? ""}
             initialName={name ?? ""}

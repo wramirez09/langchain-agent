@@ -57,11 +57,9 @@ describe("buildCallContext", () => {
 
 describe("ctx.quota", () => {
   const checkQuotaMock = jest.fn();
-  const screeningQuotaMock = jest.fn();
   beforeAll(() => {
     jest.doMock("@/lib/billing/entitlement", () => ({
-      checkQuota: (...a: any[]) => checkQuotaMock(...a),
-      checkScreeningQuota: (...a: any[]) => screeningQuotaMock(...a),
+      consumeQuery: (...a: any[]) => checkQuotaMock(...a),
       quotaExceededMessage: () => "Free plan limit reached",
     }));
   });
@@ -76,7 +74,7 @@ describe("ctx.quota", () => {
   it("lets a free caller under quota through", async () => {
     checkQuotaMock.mockResolvedValue({ allowed: true });
     expect(await buildCallContext({ ...auth, plan: "free" }).quota("lookup")).toBeNull();
-    expect(checkQuotaMock).toHaveBeenCalledWith("u1", "lookup", "free");
+    expect(checkQuotaMock).toHaveBeenCalledWith("u1", "free");
   });
 
   it("returns a tool-error message for a free caller over quota", async () => {
@@ -86,17 +84,17 @@ describe("ctx.quota", () => {
     );
   });
 
-  it("routes a screening with messages through the follow-up-aware check", async () => {
-    screeningQuotaMock.mockResolvedValue({ allowed: true });
-    const messages = [{ role: "user", content: "MRI knee" }];
-    expect(await buildCallContext({ ...auth, plan: "free" }).quota("screening", messages)).toBeNull();
-    expect(screeningQuotaMock).toHaveBeenCalledWith("u1", messages, "free");
-    expect(checkQuotaMock).not.toHaveBeenCalled();
+  it("reserves exactly the same unit for a screening as for a lookup", async () => {
+    checkQuotaMock.mockResolvedValue({ allowed: true });
+    const ctx = buildCallContext({ ...auth, plan: "free" });
+    await ctx.quota("screening");
+    await ctx.quota("lookup");
+    expect(checkQuotaMock.mock.calls).toEqual([["u1", "free"], ["u1", "free"]]);
   });
 
   it("resolves the plan itself when the route did not", async () => {
     checkQuotaMock.mockResolvedValue({ allowed: true });
     await buildCallContext(auth).quota("lookup");
-    expect(checkQuotaMock).toHaveBeenCalledWith("u1", "lookup", undefined);
+    expect(checkQuotaMock).toHaveBeenCalledWith("u1", undefined);
   });
 });

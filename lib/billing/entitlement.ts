@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { resolveBaseUrl } from "@/lib/api/baseUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
-import { followupLimit, freeLimit, type QuotaKind } from "./freeLimits";
+import { FREE_MONTHS, FREE_QUERIES } from "./freeLimits";
 
 /**
  * Single source of truth for "what plan is this user on?" — and, through
@@ -22,9 +22,8 @@ import { followupLimit, freeLimit, type QuotaKind } from "./freeLimits";
  *   the subscription and the user falls to `free`.
  * - `comp`: a `plan_overrides` row — admin-created accounts.
  *   Unlimited, never metered.
- * - `free`: everyone else, including canceled subscribers. Capped per calendar
- *   month (UTC) by counting their own `usage_logs` rows, which `reportUsage`
- *   writes for every user whether or not Stripe is billed.
+ * - `free`: everyone else, including canceled subscribers. The original signup
+ *   timestamp anchors all five periods, even if the plan changes.
  *
  * Access is per user. Org membership scopes keys and members, not entitlement.
  */
@@ -46,9 +45,8 @@ export type Entitlement = {
   subscription: ActiveSubscription | null;
   /**
    * True when a lookup failed and the plan could not be determined. The plan
-   * is then reported as `comp` (unlimited, unmetered) so the gates fail OPEN —
-   * a Postgres hiccup must not cap a paying clinician. Routes that move money
-   * (upgrade) must check this and refuse rather than act on a guess.
+   * is then reported as `comp` (unlimited, unmetered) for legacy callers.
+   * Query gates and upgrades must reject a degraded result.
    */
   degraded?: boolean;
 };
@@ -119,35 +117,14 @@ export async function getEntitlement(userId: string): Promise<Entitlement> {
   }
   if (comp.value) return { plan: "comp", subscription: null };
   // Neither lookup found anything. If either one failed we cannot tell a free
-  // user from a paying or comped one: fail open rather than cap them.
+  // user from a paying or comped one: mark this as degraded.
   if (subscription.failed || comp.failed) {
     return { plan: "comp", subscription: null, degraded: true };
   }
   return { plan: "free", subscription: null };
 }
 
-/* ------------------------------------------------------------------ */
-/* Free-tier quota                                                     */
-/* ------------------------------------------------------------------ */
-
-// The limits themselves are pure and live in ./freeLimits, so the public
-// landing page can read them without importing the Supabase admin client.
-export { freeLimit, followupLimit } from "./freeLimits";
-export type { QuotaKind } from "./freeLimits";
-
-/**
- * Which `usage_logs.usage_type`s each quota counts. A screening is one
- * `orchestrator` run that STARTS a conversation, whatever surface started it
- * (web, /v1/agents, MCP); follow-up turns in that conversation are tagged
- * `metadata.followup` and not counted (see "Follow-ups" below).
- * `note_extract` is deliberately not counted: it is always followed by the
- * screening it feeds, and has its own daily cap.
- */
-export const QUOTA_USAGE_TYPES: Record<QuotaKind, readonly string[]> = {
-  screening: ["orchestrator"],
-  lookup: ["chat", "mcp_tool", "mcp_extract", "mcp_resource"],
-};
-
+// Kept for historical usage metadata only. Every follow-up now spends one query.
 export function monthWindow(now: Date = new Date()): {
   start: Date;
   resetsAt: Date;
@@ -158,64 +135,6 @@ export function monthWindow(now: Date = new Date()): {
   );
   return { start, resetsAt };
 }
-
-export type QuotaResult = {
-  allowed: boolean;
-  plan: Plan;
-  /** null for unlimited plans. */
-  used: number | null;
-  limit: number | null;
-  resetsAt: string | null;
-};
-
-export async function countUsageThisMonth(
-  userId: string,
-  kind: QuotaKind,
-  now: Date = new Date(),
-): Promise<number | null> {
-  const { start } = monthWindow(now);
-  let query = supabaseAdmin
-    .from("usage_logs")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .in("usage_type", [...QUOTA_USAGE_TYPES[kind]])
-    .gte("created_at", start.toISOString());
-  if (kind === "screening") {
-    // Free follow-ups don't spend a screening. Untagged rows (older ones, and
-    // runs with no user text) count, so this can only over-count, never under.
-    query = query.or(
-      "metadata->>followup.is.null,metadata->>followup.neq.true",
-    );
-  }
-  const { count, error } = await query;
-  if (error) return null;
-  return count ?? 0;
-}
-
-/* ------------------------------------------------------------------ */
-/* Follow-ups                                                          */
-/* ------------------------------------------------------------------ */
-/*
- * A free screening is the FIRST message of a conversation; follow-up
- * questions about it are free. The web client keeps no thread id (every
- * request is a fresh server-side thread) but always sends the full history, so
- * a conversation is identified by its first user message: every `orchestrator`
- * run is tagged with `metadata.conversation`, a hash of that message salted
- * with the user id, and `metadata.followup`.
- *
- * A run is a follow-up only if BOTH hold:
- *  - its history already contains an assistant turn, and
- *  - the server already logged a run for that conversation this month.
- * A client can't fake the second, so a made-up history is a new screening.
- *
- * Follow-ups per conversation are capped (`FREE_FOLLOWUPS_PER_SCREENING`):
- * otherwise a free user could run any number of new screenings inside one
- * old conversation. Past the cap, each run counts as a screening again.
- * A follow-up to last month's conversation also counts as a new screening.
- *
- * Paid billing is unaffected: every run is still metered. Only the free-plan
- * count reads these tags.
- */
 
 type ChatMessageLike = { role?: unknown; content?: unknown; parts?: unknown };
 
@@ -274,9 +193,7 @@ async function countConversationRuns(
 export type RunClass = { conversation: string | null; followup: boolean };
 
 /**
- * Is this agent run a free follow-up? Used both by the quota gates (before the
- * run) and by `runAgent` when it meters (after), so the two agree. A failed
- * count reads as "not a follow-up", which can only over-count.
+ * Tag subsequent turns in the same conversation for usage reporting.
  */
 export async function classifyRun(
   userId: string,
@@ -291,101 +208,102 @@ export async function classifyRun(
   const prior = await countConversationRuns(userId, conversation, now);
   return {
     conversation,
-    followup: prior !== null && prior >= 1 && prior <= followupLimit(),
+    followup: prior !== null && prior >= 1,
   };
 }
 
-/**
- * May this user spend one more unit of `kind`? Pass a plan you already
- * resolved to skip the entitlement lookup.
- *
- * Fails OPEN on a database error, matching the existing per-day caps: a
- * Postgres hiccup must not lock clinicians out of a healthcare workflow, and
- * the Upstash limiter still bounds the cost.
- *
- * The count is of completed, metered runs, so N runs started at the same moment
- * can each pass; the overshoot is bounded by concurrency and the rate limiter.
- */
-export async function checkQuota(
-  userId: string,
-  kind: QuotaKind,
-  plan?: Plan,
-  now: Date = new Date(),
-): Promise<QuotaResult> {
-  const resolved = plan ?? (await getEntitlement(userId)).plan;
-  if (resolved !== "free") {
-    return {
-      allowed: true,
-      plan: resolved,
-      used: null,
-      limit: null,
-      resetsAt: null,
-    };
-  }
+export type QuotaKind = "screening" | "lookup";
 
-  const limit = freeLimit(kind);
-  const resetsAt = monthWindow(now).resetsAt.toISOString();
-  const used = await countUsageThisMonth(userId, kind, now);
-  if (used === null) {
-    console.error(
-      `[quota] usage count failed for ${userId} (${kind}); failing open`,
-    );
-    return { allowed: true, plan: resolved, used: null, limit, resetsAt };
+export type QuotaResult = {
+  allowed: boolean;
+  used: number | null;
+  limit: number | null;
+  resetsAt: string | null;
+  expiresAt?: string;
+  expired?: boolean;
+  unavailable?: boolean;
+};
+
+const unavailable: QuotaResult = {
+  allowed: false,
+  used: null,
+  limit: null,
+  resetsAt: null,
+  unavailable: true,
+};
+
+async function freeQuota(
+  userId: string,
+  consume: boolean,
+): Promise<QuotaResult> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc("free_query_quota", {
+      p_user_id: userId,
+      p_consume: consume,
+    });
+    if (
+      error ||
+      typeof data?.allowed !== "boolean" ||
+      typeof data.expired !== "boolean" ||
+      typeof data.expiresAt !== "string"
+    ) {
+      console.error("[quota] Could not verify free allowance", error?.code);
+      return unavailable;
+    }
+    return {
+      allowed: data.allowed && !data.expired,
+      used: data.used,
+      limit: FREE_QUERIES,
+      resetsAt: data.resetsAt,
+      expiresAt: data.expiresAt,
+      expired: data.expired,
+    };
+  } catch {
+    console.error("[quota] Could not reach the free allowance service");
+    return unavailable;
   }
-  return { allowed: used < limit, plan: resolved, used, limit, resetsAt };
 }
 
-/**
- * `checkQuota("screening")` for one agent request: a free follow-up to a
- * screening already run this month passes without spending one.
- */
-export async function checkScreeningQuota(
+/** Reserve exactly one query after validation and replay checks, before execution. */
+export async function consumeQuery(
   userId: string,
-  messages: readonly unknown[],
   plan?: Plan,
-  now: Date = new Date(),
 ): Promise<QuotaResult> {
-  const resolved = plan ?? (await getEntitlement(userId)).plan;
-  if (
-    resolved === "free" &&
-    (await classifyRun(userId, messages, now)).followup
-  ) {
-    return {
-      allowed: true,
-      plan: resolved,
-      used: null,
-      limit: freeLimit("screening"),
-      resetsAt: monthWindow(now).resetsAt.toISOString(),
-    };
+  if (!plan) {
+    const entitlement = await getEntitlement(userId);
+    if (entitlement.degraded) return unavailable;
+    plan = entitlement.plan;
   }
-  return checkQuota(userId, "screening", resolved, now);
+  if (plan !== "free") {
+    return { allowed: true, used: null, limit: null, resetsAt: null };
+  }
+  return freeQuota(userId, true);
 }
 
 export type EntitlementSummary = {
   plan: Plan;
-  /** Present for the free plan only. */
   quotas?: Record<QuotaKind, { used: number | null; limit: number }>;
-  resetsAt?: string;
+  resetsAt?: string | null;
+  expiresAt?: string;
+  expired?: boolean;
+  unavailable?: boolean;
 };
 
-/** What the UI shows: the plan and, for free users, usage against each cap. */
 export async function describeEntitlement(
   userId: string,
   plan: Plan,
-  now: Date = new Date(),
 ): Promise<EntitlementSummary> {
   if (plan !== "free") return { plan };
-  const [screening, lookup] = await Promise.all([
-    countUsageThisMonth(userId, "screening", now),
-    countUsageThisMonth(userId, "lookup", now),
-  ]);
+  const q = await freeQuota(userId, false);
+  if (q.unavailable) return { plan, unavailable: true };
+  const shared = { used: q.used, limit: FREE_QUERIES };
   return {
     plan,
-    quotas: {
-      screening: { used: screening, limit: freeLimit("screening") },
-      lookup: { used: lookup, limit: freeLimit("lookup") },
-    },
-    resetsAt: monthWindow(now).resetsAt.toISOString(),
+    // Both legacy counters reflect the same pool for existing clients.
+    quotas: { screening: shared, lookup: shared },
+    resetsAt: q.resetsAt,
+    expiresAt: q.expiresAt,
+    expired: q.expired,
   };
 }
 
@@ -394,8 +312,13 @@ export function upgradeUrl(): string {
   return `${resolveBaseUrl()}/agents/org?upgrade=1`;
 }
 
-/** Human message shared by every surface that refuses a capped call. */
-export function quotaExceededMessage(kind: QuotaKind, q: QuotaResult): string {
-  const what = kind === "screening" ? "screenings" : "lookups";
-  return `Free plan limit reached: ${q.used ?? q.limit}/${q.limit} ${what} this month. Upgrade at ${upgradeUrl()} or wait until ${q.resetsAt}.`;
+export function quotaExceededMessage(q: QuotaResult): string {
+  if (q.unavailable)
+    return "Unable to verify your allowance. Please try again later.";
+  if (q.expired)
+    return `Your ${FREE_MONTHS}-month free plan has ended. Upgrade at ${upgradeUrl()}.`;
+  const reset = q.resetsAt
+    ? ` Your allowance resets on ${q.resetsAt}.`
+    : " This is your final free month.";
+  return `Free plan limit reached. You have used ${q.limit} queries this month.${reset} Upgrade at ${upgradeUrl()}.`;
 }
