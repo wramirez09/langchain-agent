@@ -3,10 +3,10 @@
  */
 import { FREE_MONTHS, FREE_OFFER, FREE_QUERIES } from "../freeLimits";
 
-it("publishes five queries in each of five months", () => {
+it("publishes five queries in each of two months", () => {
   expect(FREE_QUERIES).toBe(5);
-  expect(FREE_MONTHS).toBe(5);
-  expect(FREE_OFFER).toBe("5 queries a month for 5 months");
+  expect(FREE_MONTHS).toBe(2);
+  expect(FREE_OFFER).toBe("5 queries a month for 2 months");
 });
 
 describe("module boundary", () => {

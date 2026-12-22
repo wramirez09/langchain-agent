@@ -1,5 +1,6 @@
 "use client";
 
+import { FREE_MONTHS } from "@/lib/billing/freeLimits";
 import { useCallback, useEffect, useState } from "react";
 import {
   IconBuilding,
@@ -352,7 +353,7 @@ export default function OrgManager() {
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">
               {allowance?.expired
-                ? "Your five-month free plan has ended."
+                ? `Your ${FREE_MONTHS}-month free plan has ended.`
                 : allowance
                   ? `You’ve used ${allowance.used} of ${allowance.limit} queries this month. Free access ends ${new Date(allowance.expiresAt).toLocaleString()}.`
                   : "Your free query allowance is temporarily unavailable."}{" "}

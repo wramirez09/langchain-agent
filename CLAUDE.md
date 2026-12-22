@@ -222,13 +222,15 @@ user on" and "which subscription do we bill" — `getActiveSubscription()` feeds
 - **comp**: a `plan_overrides` row (admin-created accounts) — unlimited,
   never metered. Set it in the Supabase dashboard for new admin-created users.
 - **free** — all other accounts, including canceled subscribers. Each user gets
-  five queries per month for five consecutive months from account creation.
+  five queries per month for two consecutive months from account creation.
   Screenings, follow-ups, chat and MCP lookups use one shared balance.
   The UTC signup anniversary anchors each reset. Shorter months use their
-  last day. The fifth period has no further reset.
+  last day. The second period has no further reset.
 
-Apply `supabase/migrations/20261221120000_free_query_quota.sql` before deploying
-the app. Do not rerun the original free-tier backfill. It would grant comp
+Apply `supabase/migrations/20261222120000_two_month_free_plan.sql` before deploying
+the app. It requires `20261221120000_free_query_quota.sql` and preserves all usage.
+Free access ends two months after the original signup for existing accounts too.
+Do not rerun the original free-tier backfill. It would grant comp
 access to newer free accounts. The old quota environment variables are unused.
 
 The service-role RPC `free_query_quota` reserves one slot per accepted request

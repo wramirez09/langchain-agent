@@ -1,5 +1,6 @@
 "use client";
 
+import { FREE_MONTHS } from "@/lib/billing/freeLimits";
 import React, { useState, useCallback, useEffect, useMemo, useRef, FormEvent } from "react";
 import { useChat } from "ai/react";
 import { toast } from "sonner";
@@ -178,7 +179,7 @@ export function PriorAuthView({
       if (quota) {
         toast.error(
           quota.expired
-            ? "Your five-month free plan has ended."
+            ? `Your ${FREE_MONTHS}-month free plan has ended.`
             : "You’ve used all your free queries this month.",
           {
             description: quota.resetsAt

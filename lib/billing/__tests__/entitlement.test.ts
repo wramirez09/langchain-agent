@@ -163,7 +163,7 @@ describe("shared free queries", () => {
     expired: false,
     used: 5,
     resetsAt: "2027-01-16T09:00:00Z",
-    expiresAt: "2027-03-16T09:00:00Z",
+    expiresAt: "2027-02-16T09:00:00Z",
   };
 
   it.each(["paid", "comp"] as const)(
@@ -190,7 +190,7 @@ describe("shared free queries", () => {
     expect(quotaExceededMessage(blocked)).toContain(upgradeUrl());
   });
 
-  it("does not promise another reset in month five or after expiry", async () => {
+  it("does not promise another reset in month two or after expiry", async () => {
     for (const expired of [false, true]) {
       mockRpc.mockResolvedValue({
         data: { ...current, allowed: false, expired, resetsAt: null },
@@ -198,7 +198,7 @@ describe("shared free queries", () => {
       const denied = await consumeQuery("u1", "free");
       expect(denied.allowed).toBe(false);
       expect(quotaExceededMessage(denied)).toContain(
-        expired ? "has ended" : "final free month",
+        expired ? "2-month free plan has ended" : "final free month",
       );
       expect(quotaExceededMessage(denied)).not.toContain("null");
     }

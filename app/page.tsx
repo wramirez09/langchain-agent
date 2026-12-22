@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/server";
-import { FREE_OFFER } from "@/lib/billing/freeLimits";
+import { FREE_MONTHS, FREE_OFFER } from "@/lib/billing/freeLimits";
 import { ClosingCta } from "@/components/landing/ClosingCta";
 import { Faq, type FaqItem } from "@/components/landing/Faq";
 import { Features } from "@/components/landing/Features";
@@ -23,7 +23,7 @@ function faqItems(): FaqItem[] {
     },
     {
       q: "What happens when I reach the limit?",
-      a: "Your allowance renews on your monthly signup anniversary for five months. Unused queries don’t roll over. After the fifth month, upgrade to Pro to keep running queries.",
+      a: `Your allowance resets once, one month after signup. Unused queries don’t roll over. After ${FREE_MONTHS} months, upgrade to Pro to keep running queries.`,
     },
     {
       q: "Which payers and guidelines are covered?",

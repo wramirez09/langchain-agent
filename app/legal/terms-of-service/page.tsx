@@ -47,7 +47,7 @@ export default function TermsPage() {
             <h1>Terms of Service</h1>
             <span className={styles.updated}>
               <Clock />
-              Last updated December 21, 2026
+              Last updated December 22, 2026
             </span>
           </div>
 

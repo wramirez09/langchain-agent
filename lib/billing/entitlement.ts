@@ -23,7 +23,7 @@ import { FREE_MONTHS, FREE_QUERIES } from "./freeLimits";
  * - `comp`: a `plan_overrides` row — admin-created accounts.
  *   Unlimited, never metered.
  * - `free`: everyone else, including canceled subscribers. The original signup
- *   timestamp anchors all five periods, even if the plan changes.
+ *   timestamp anchors both monthly periods, even if the plan changes.
  *
  * Access is per user. Org membership scopes keys and members, not entitlement.
  */

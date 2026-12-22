@@ -1,3 +1,5 @@
+import { FREE_MONTHS, FREE_QUERIES } from "@/lib/billing/freeLimits";
+
 // Self-contained HTML docs for the public API. No external scripts (the app CSP
 // blocks third-party script-src), so this is static HTML + inline styles. The
 // machine-readable spec lives at /openapi.yaml for import into Postman/Scalar.
@@ -477,7 +479,7 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
       <tr><th>Status</th><th>code</th><th>Meaning</th></tr>
       <tr><td><span class="status s-4xx">400</span></td><td><code>invalid_json</code> / <code>invalid_request</code></td><td>Body was malformed or failed validation, or the <code>Idempotency-Key</code> exceeded 255 characters.</td></tr>
       <tr><td><span class="status s-401">401</span></td><td><code>unauthorized</code></td><td>Missing, malformed, revoked, or expired key.</td></tr>
-      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free accounts share 5 queries per month across screenings, follow-ups and API/MCP lookups for 5 months from signup. This response means the allowance is spent or the free period has ended. The error carries <code>used</code>, <code>limit</code>, <code>expired</code>, <code>expiresAt</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. The reset follows the monthly signup anniversary and is null when there is no further renewal. Paid plans have no monthly cap.</td></tr>
+      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free accounts share ${FREE_QUERIES} queries per month across screenings, follow-ups and API/MCP lookups for ${FREE_MONTHS} months from signup. This response means the allowance is spent or the free period has ended. The error carries <code>used</code>, <code>limit</code>, <code>expired</code>, <code>expiresAt</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. The reset follows the monthly signup anniversary and is null when there is no further renewal. Paid plans have no monthly cap.</td></tr>
       <tr><td><span class="status s-403">403</span></td><td><code>forbidden</code></td><td>Key is not scoped for this endpoint.</td></tr>
       <tr><td><span class="status s-4xx">409</span></td><td><code>idempotency_in_progress</code></td><td>A request with this Idempotency-Key is still running.</td></tr>
       <tr><td><span class="status s-4xx">422</span></td><td><code>idempotency_key_reuse</code></td><td>This Idempotency-Key was already used with a different body.</td></tr>

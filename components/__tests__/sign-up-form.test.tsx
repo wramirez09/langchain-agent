@@ -64,7 +64,7 @@ describe("SignUpForm", () => {
     render(<SignUpForm />);
     expect(screen.getByRole("radio", { name: /Free/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Pro/ })).not.toBeChecked();
-    expect(screen.getAllByText("5 queries a month for 5 months")).toHaveLength(2);
+    expect(screen.getAllByText("5 queries a month for 2 months")).toHaveLength(2);
     expect(
       screen.getByText("Screenings, follow-ups and API/MCP lookups share this allowance."),
     ).toBeInTheDocument();

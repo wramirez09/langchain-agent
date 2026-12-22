@@ -169,8 +169,8 @@ export function Pricing() {
           ))}
         </div>
         <p className={cn("m-0 mt-7 text-[13px] leading-[1.5]", muted)}>
-          All prices in USD. Free queries renew on your monthly signup anniversary
-          for five months. Unused queries do not roll over.
+          All prices in USD. Your free allowance resets once, one month after
+          signup. Unused queries do not roll over.
         </p>
       </div>
     </section>

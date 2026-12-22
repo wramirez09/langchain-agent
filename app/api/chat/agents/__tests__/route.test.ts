@@ -622,7 +622,7 @@ describe('POST /api/chat/agents — web (streaming)', () => {
     expect(streamEventsMock).not.toHaveBeenCalled()
   })
 
-  it('blocks follow-ups after five months without promising a reset', async () => {
+  it('blocks follow-ups after two months without promising a reset', async () => {
     quotaMock.mockResolvedValue({ allowed: false, expired: true, used: null, limit: 5, resetsAt: null })
     const res = await POST(makeReq({ messages: [
       { role: 'user', content: 'first' }, { role: 'assistant', content: 'reply' },

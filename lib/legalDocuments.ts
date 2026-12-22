@@ -2,7 +2,7 @@ import { FREE_PLAN_TERMS } from "./billing/freeLimits";
 
 export const TERMS_OF_SERVICE = `# Terms of Service
 
-**Last Updated:** December 21, 2026
+**Last Updated:** December 22, 2026
 
 ## 1. Acceptance of Terms
 
@@ -344,7 +344,7 @@ This Privacy Policy was last updated on the date indicated above. Please review 
 
 export const AI_SUBSCRIPTION_AGREEMENT = `# NoteDoctorAiSubscription Agreement
 
-**Last Updated:** December 21, 2026
+**Last Updated:** December 22, 2026
 
 This Agreement is between you and NoteDoctorAiLLC ("AI") and describes the terms and conditions under which AI will make available certain Services, and you will be permitted to use those Services.
 
