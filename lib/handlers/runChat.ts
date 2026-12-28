@@ -4,6 +4,7 @@ import { SystemMessage } from "@langchain/core/messages";
 import { llmAgent } from "@/lib/llm";
 import { reportUsage } from "@/lib/usage";
 import { CHAT_SYSTEM_CONTENT } from "@/app/api/chat/agents/agentPrompt";
+import { redactUserMessages } from "@/lib/phi/outgoing";
 
 import { createAgentTools, convertVercelMessageToLangChainMessage } from "./runAgent";
 import type { CallerIdentity } from "./types";
@@ -41,7 +42,19 @@ export async function runChat(params: {
   messages: any[];
   identity: CallerIdentity;
 }): Promise<ReadableStream<Uint8Array>> {
-  const { messages, identity } = params;
+  const { identity } = params;
+
+  // De-identify user turns before the model sees them, exactly as runAgent
+  // does. API callers never pass through the browser-side pass, so this is the
+  // only one they get. Never rejects; logs counts, never text.
+  const redaction = redactUserMessages(params.messages);
+  if (redaction.total > 0) {
+    console.warn(
+      `[runChat] removed ${redaction.total} identifier(s) from user messages (source=${identity.source})`,
+      redaction.counts,
+    );
+  }
+  const messages = redaction.messages;
 
   const agent = createReactAgent({
     llm: llmAgent(),

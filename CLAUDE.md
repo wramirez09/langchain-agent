@@ -104,11 +104,12 @@ which runs in the browser:
 
 This does not make the product a Business Associate.
 `documents/privacy-policy.md` still disclaims that, and raw note text is never
-sent. `runAgent` also runs every user turn through `redactUserMessages`
-server-side (web, mobile, public API and MCP all pass through it), before the
-model and before `chat_messages` persistence. It never rejects and logs counts
-only. Both passes are rule-based, not a guarantee: an unanchored name the
-rules miss still goes out.
+sent. `runAgent` (web, mobile, `/api/v1/agents` and the MCP screening) and
+`runChat` (`/api/v1/chat`) also run every user turn through
+`redactUserMessages` server-side, before the model and, in `runAgent`, before
+`chat_messages` persistence. It never rejects and logs counts only. Both passes
+are rule-based, not a guarantee: an unanchored name the rules miss still goes
+out.
 
 ### Note ingest (`lib/phi`, `lib/noteIngest`, `app/api/notes/extract`)
 
