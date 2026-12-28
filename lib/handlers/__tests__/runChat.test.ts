@@ -73,6 +73,38 @@ describe('runChat', () => {
     expect(args.messageModifier.content).toBe(CHAT_SYSTEM_CONTENT)
   })
 
+  it('redacts user turns before the model sees them, without rejecting', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    let sent: any[] = []
+    createReactAgentMock.mockReturnValue(
+      agentYielding([textChunk('answer')], ({ input }) => {
+        sent = input.messages
+      }),
+    )
+
+    const out = await drain(
+      await runChat({
+        messages: [
+          { role: 'user', content: 'History: john wayne, knee OA' },
+          { role: 'assistant', content: 'Which payer?' },
+          { role: 'user', content: 'Medicare' },
+        ],
+        identity: { userId: 'u1', source: 'api' },
+      }),
+    )
+
+    expect(out).toBe('answer')
+    expect(sent.map((m) => m.content)).toEqual([
+      'History: [NAME], knee OA',
+      'Which payer?',
+      'Medicare',
+    ])
+    // Counts only -- the log line must not carry the removed text.
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/john|wayne/i)
+    warn.mockRestore()
+  })
+
   it('streams the assistant text through to the caller', async () => {
     createReactAgentMock.mockReturnValue(
       agentYielding([textChunk('## Prior Auth'), textChunk(' Summary')]),
