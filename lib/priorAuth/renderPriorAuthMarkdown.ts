@@ -22,6 +22,11 @@ import {
   skipReasonLabel,
   unrunChecks,
 } from "@/lib/priorAuth/artifactPresentation";
+import {
+  criterionSource,
+  listedBelowText,
+  showOnce,
+} from "@/lib/priorAuth/showOnce";
 
 /**
  * The whole prior-auth artifact as markdown.
@@ -31,7 +36,7 @@ import {
  * the model, and so the user) and the "Copy as markdown" button in the MCP
  * App view. It is a report for clinicians and billers, so nothing is
  * summarised or dropped — every criterion, sub-criterion, code, documentation
- * item, limitation and the disclaimer appear verbatim.
+ * item, limitation and the disclaimer appear verbatim, each of them once.
  *
  * Pure and dependency-free beyond type imports and presentation tables, so the
  * View bundle can import it without dragging in zod.
@@ -87,9 +92,13 @@ export function documentationCountText(groups: DocumentationGroup[]): string {
     .join(" · ");
 }
 
-/** A submitted code inline: "73721 (MRI knee — note)". */
+/**
+ * A code inline: "73721 (MRI knee — note)". Only the code when `showOnce` left
+ * its description to the codes table.
+ */
 export function inlineCode(c: LabeledCode): string {
-  return `${c.code} (${c.label}${c.note ? ` — ${c.note}` : ""})`;
+  const text = [c.label, c.note].filter(Boolean).join(" — ");
+  return text ? `${c.code} (${text})` : c.code;
 }
 
 /** Keep a value inside one table cell: no pipes, no line breaks. */
@@ -114,8 +123,9 @@ function codeTable(codes: LabeledCode[]): string[] {
 
 function criterionLines(c: Criterion, depth: number): string[] {
   const indent = "  ".repeat(depth);
+  const source = criterionSource(c);
   const lines = [
-    `${indent}- **${c.title}** — ${CRITERION_STATUS_LABEL[c.status]}`,
+    `${indent}- **${c.title}** — ${CRITERION_STATUS_LABEL[c.status]}${source ? ` _(${source})_` : ""}`,
   ];
   if (c.detail) lines.push(`${indent}  ${c.detail.replace(/\n+/g, " ")}`);
   for (const sub of c.subCriteria ?? []) {
@@ -135,6 +145,8 @@ function policyLines(p: CoveragePolicy): string[] {
     lines.push("");
     for (const c of p.criteria) lines.push(...criterionLines(c, 0));
   }
+  const listedBelow = listedBelowText(p);
+  if (listedBelow) lines.push("", `_${listedBelow}_`);
   return lines;
 }
 
@@ -169,7 +181,16 @@ function bullets(items: string[], empty: string): string[] {
   return items.length ? items.map((i) => `- ${i}`) : [`_${empty}_`];
 }
 
-export function renderPriorAuthMarkdown(a: PriorAuthArtifact): string {
+/** Suggested codes: a line of codes, or a table when one needs describing. */
+function suggestedCodes(heading: string, codes: LabeledCode[]): string[] {
+  if (codes.every((c) => !c.label && !c.note)) {
+    return ["", `**${heading}:** ${codes.map(inlineCode).join(", ")}`];
+  }
+  return ["", `**${heading}:**`, "", ...codeTable(codes)];
+}
+
+export function renderPriorAuthMarkdown(report: PriorAuthArtifact): string {
+  const a = showOnce(report);
   const o = a.requestOverview;
   const out: string[] = [];
   const section = (title: string, body: string[]) =>
@@ -193,20 +214,10 @@ export function renderPriorAuthMarkdown(a: PriorAuthArtifact): string {
     `- **Medical history:** ${o.medicalHistory || "Not provided"}`,
   );
   if (o.suggestedCpt?.length) {
-    overview.push(
-      "",
-      "**Likely CPT/HCPCS options:**",
-      "",
-      ...codeTable(o.suggestedCpt),
-    );
+    overview.push(...suggestedCodes("Likely CPT/HCPCS options", o.suggestedCpt));
   }
   if (o.suggestedIcd10?.length) {
-    overview.push(
-      "",
-      "**Likely ICD-10 options:**",
-      "",
-      ...codeTable(o.suggestedIcd10),
-    );
+    overview.push(...suggestedCodes("Likely ICD-10 options", o.suggestedIcd10));
   }
   if (o.suggestedCodesNote) overview.push("", `_${o.suggestedCodesNote}_`);
   overview.push(

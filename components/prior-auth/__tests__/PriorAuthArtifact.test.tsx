@@ -37,6 +37,26 @@ describe('PriorAuthArtifact — nav', () => {
   })
 })
 
+describe('PriorAuthArtifact — repeats', () => {
+  it('shows a criterion and a code description once, and keeps policy-only text', () => {
+    const a = makeArtifact() as any
+    const shared = a.medicarePolicies[0].criteria[0]
+    a.medicalNecessityCriteria.push({ ...shared, title: 'Necessity' })
+    render(<PriorAuthArtifact raw={JSON.stringify(a)} />)
+
+    expect(screen.getAllByText(shared.detail)).toHaveLength(1)
+    expect(screen.getByText('Necessity')).toBeInTheDocument()
+    expect(
+      screen.getByText("This policy's criteria are listed under Medical Necessity Criteria."),
+    ).toBeInTheDocument()
+    expect(screen.getByText(a.medicarePolicies[1].criteria[0].detail)).toBeInTheDocument()
+
+    // The code in both places, its description only in the table.
+    expect(screen.getAllByText('73722')).toHaveLength(2)
+    expect(screen.getAllByText('MRI lower extremity joint with contrast')).toHaveLength(1)
+  })
+})
+
 describe('PriorAuthArtifact — action row', () => {
   it('appears only where asked for', () => {
     const raw = JSON.stringify(makeArtifact())

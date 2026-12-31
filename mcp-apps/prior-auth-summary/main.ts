@@ -32,6 +32,11 @@ import {
   inlineCode,
   renderPriorAuthMarkdown,
 } from "@/lib/priorAuth/renderPriorAuthMarkdown";
+import {
+  criterionSource,
+  listedBelowText,
+  showOnce,
+} from "@/lib/priorAuth/showOnce";
 
 /**
  * MCP Apps view for `run_prior_auth_screening`. Receives the tool result over
@@ -143,6 +148,16 @@ function section(
   );
 }
 
+function criterionTitle(c: Criterion): HTMLElement {
+  const source = criterionSource(c);
+  return el(
+    "span",
+    { class: "title" },
+    c.title,
+    source ? el("span", { class: "fine" }, ` ${source}`) : null,
+  );
+}
+
 function criterionItem(c: Criterion): HTMLElement {
   const subs = c.subCriteria ?? [];
   if (!c.detail && subs.length === 0) {
@@ -152,7 +167,7 @@ function criterionItem(c: Criterion): HTMLElement {
       el(
         "div",
         { class: "plain" },
-        el("span", { class: "title" }, c.title),
+        criterionTitle(c),
         statusPill(c.status),
       ),
     );
@@ -166,7 +181,7 @@ function criterionItem(c: Criterion): HTMLElement {
       el(
         "summary",
         {},
-        el("span", { class: "title" }, c.title),
+        criterionTitle(c),
         statusPill(c.status),
       ),
       c.detail ? el("p", { class: "detail" }, c.detail) : null,
@@ -219,6 +234,17 @@ function codeTable(
         )
       : el("p", { class: "muted" }, "None listed."),
     note ? el("p", { class: "fine" }, note) : null,
+  );
+}
+
+/** Suggested codes: a line of codes, or a table when one needs describing. */
+function suggestedCodes(caption: string, codes: LabeledCode[]): HTMLElement {
+  if (codes.some((c) => c.label || c.note)) return codeTable(caption, codes);
+  return el(
+    "div",
+    {},
+    el("h3", {}, caption),
+    el("p", {}, codes.map((c) => c.code).join(", ")),
   );
 }
 
@@ -338,7 +364,8 @@ function actions(markdown: string): HTMLElement {
 
 /* ---------- report ---------- */
 
-function renderReport(a: PriorAuthArtifact): void {
+function renderReport(report: PriorAuthArtifact): void {
+  const a = showOnce(report);
   const o = a.requestOverview;
   const badge =
     BADGE[DETERMINATION_BADGE[a.summary.determination] ?? "unknown"];
@@ -414,10 +441,10 @@ function renderReport(a: PriorAuthArtifact): void {
       el("h3", {}, "Key findings"),
       list(o.keyFindings),
       o.suggestedCpt?.length
-        ? codeTable("Likely CPT/HCPCS options", o.suggestedCpt)
+        ? suggestedCodes("Likely CPT/HCPCS options", o.suggestedCpt)
         : null,
       o.suggestedIcd10?.length
-        ? codeTable("Likely ICD-10 options", o.suggestedIcd10)
+        ? suggestedCodes("Likely ICD-10 options", o.suggestedIcd10)
         : null,
       o.suggestedCodesNote
         ? el("p", { class: "fine" }, o.suggestedCodesNote)
@@ -474,6 +501,9 @@ function renderReport(a: PriorAuthArtifact): void {
                     ...p.criteria.map(criterionItem),
                   )
                 : null,
+              listedBelowText(p)
+                ? el("p", { class: "fine" }, listedBelowText(p))
+                : null,
             ),
           ),
         )
@@ -523,7 +553,7 @@ function renderReport(a: PriorAuthArtifact): void {
     section("Limitations", null, list(a.limitations)),
     section("Missing items", null, list(a.summary.missingItems)),
     section("Disclaimer", null, el("p", { class: "muted" }, a.disclaimer)),
-    actions(renderPriorAuthMarkdown(a)),
+    actions(renderPriorAuthMarkdown(report)),
   );
 }
 

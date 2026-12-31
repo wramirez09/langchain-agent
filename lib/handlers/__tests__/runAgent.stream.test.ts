@@ -70,6 +70,7 @@ import { ARTIFACT_JSON_EXAMPLE } from '@/lib/priorAuth/artifactSchema'
 import { parseArtifactText } from '@/lib/priorAuth/extractArtifact'
 import { stripControlFrames } from '@/lib/priorAuth/streamFrames'
 import { goldenEvidence } from '@/lib/priorAuth/__fixtures__/artifact'
+import { fillRepeats, WRITE_ONCE_JSON_EXAMPLE } from '@/lib/priorAuth/writeOnce'
 
 const GOLDEN = ARTIFACT_JSON_EXAMPLE
 const evidence = goldenEvidence()
@@ -285,4 +286,57 @@ describe('streaming and buffered paths agree', () => {
 
     expect(JSON.parse(streamedArtifact)).toEqual(buffered)
   })
+})
+
+// The model writes repeated codes and criteria once (lib/priorAuth/writeOnce).
+// That short form must never leave the server, on any path.
+describe('a report written with each repeat once', () => {
+  const FULL = fillRepeats(JSON.parse(WRITE_ONCE_JSON_EXAMPLE)).artifact
+
+  const withoutReview = (artifact: any) => {
+    const { review: _review, ...rest } = artifact
+    return rest
+  }
+  const persisted = () =>
+    insertMock.mock.calls.map((c) => c[0]).find((r) => r.role === 'assistant')
+
+  beforeEach(() => {
+    streamScript = [...toolEvents(), ...textEvents(WRITE_ONCE_JSON_EXAMPLE)]
+  })
+
+  it('is reviewed, delivered and saved in full', async () => {
+    const body = await readAll(await runAgent(webParams() as any))
+    expect(reviewArtifactMock.mock.calls[0][0]).toEqual(FULL)
+    expect(withoutReview(parseArtifactText(body))).toEqual(FULL)
+    expect(withoutReview(JSON.parse(persisted().content))).toEqual(FULL)
+  })
+
+  it('is delivered and saved in full when the review throws', async () => {
+    reviewArtifactMock.mockRejectedValue(new Error('gate exploded'))
+    const body = await readAll(await runAgent(webParams() as any))
+    expect(parseArtifactText(body)).toEqual(FULL)
+    expect(JSON.parse(persisted().content)).toEqual(FULL)
+  })
+
+  it.each([false, true])(
+    'reaches API and MCP callers in full (review throws: %p)',
+    async (throws) => {
+      if (throws) reviewArtifactMock.mockRejectedValue(new Error('gate exploded'))
+      invokeMock.mockResolvedValue({
+        messages: [
+          { _getType: () => 'human', content: 'mri knee' },
+          { _getType: () => 'ai', content: WRITE_ONCE_JSON_EXAMPLE },
+        ],
+      })
+      const res = await runAgent({
+        ...webParams(),
+        clientType: 'mobile',
+        identity: { userId: 'u1', source: 'api' },
+      } as any)
+      const json = await res.json()
+      const content = json.messages.find((m: any) => m.role === 'assistant').content
+      const artifact = typeof content === 'string' ? JSON.parse(content) : content
+      expect(withoutReview(artifact)).toEqual(FULL)
+    },
+  )
 })

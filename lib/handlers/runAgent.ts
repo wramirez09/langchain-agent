@@ -29,6 +29,7 @@ import {
 } from "@/lib/priorAuth/backfillCodes";
 import { encodeFrame } from "@/lib/priorAuth/streamFrames";
 import { looksLikeArtifact } from "@/lib/priorAuth/extractArtifact";
+import { fillReportText } from "@/lib/priorAuth/writeOnce";
 import { finalizeAssistantAnswer } from "./finalizeAnswer";
 import { redactUserMessages } from "@/lib/phi/outgoing";
 
@@ -270,11 +271,13 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
     //
     // Failing here must cost the caller nothing more than an un-reviewed
     // answer, so the un-reviewed text is the fallback rather than an error.
+    let toolMessages: ToolMessageRecord[] = [];
     let finalized;
     try {
+      toolMessages = collectToolMessages(result.messages);
       finalized = await finalizeAssistantAnswer({
         text: assistantContent,
-        toolMessages: collectToolMessages(result.messages),
+        toolMessages,
         userId,
       });
     } catch (reviewErr) {
@@ -290,12 +293,17 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
       finalized = null;
     }
 
+    // Un-reviewed, but still the whole report: the model's own text leaves
+    // repeated codes and criteria for the server to fill in.
+    const fallbackText = finalized
+      ? ""
+      : fillReportText(assistantContent, toolMessages);
     const assistantPayload: string | PriorAuthArtifact =
-      finalized?.payload ?? assistantContent;
+      finalized?.payload ?? fallbackText;
 
     // Persist what we actually returned, so replaying the thread from history
     // shows the reviewed artifact rather than the original.
-    const persistedContent = finalized?.persistText ?? assistantContent;
+    const persistedContent = finalized?.persistText ?? fallbackText;
 
     if (persistMessages && persistedContent) {
       const persistUserId = userId;
@@ -414,7 +422,7 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
       const watchdog: ReturnType<typeof setTimeout> = setTimeout(() => {
         if (!flushed && accumulated) {
           console.warn(`[Agents] Watchdog flush (un-reviewed) for user ${userId}`);
-          flush(accumulated);
+          flush(fillReportText(accumulated, toolMessages));
         }
       }, WATCHDOG_MS);
 
@@ -475,7 +483,9 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
 
         // Un-reviewed text is the fallback for every failure below. A review
         // that throws must cost the caller a worse answer, never no answer.
-        let outText = accumulated;
+        // Filled in, because the model's own text leaves repeated codes and
+        // criteria for the server to complete.
+        let outText = fillReportText(accumulated, toolMessages);
 
         if (streamCompleted && !clientCancelled && accumulated && !flushed) {
           try {

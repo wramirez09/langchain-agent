@@ -21,6 +21,7 @@ import {
 } from '@/lib/priorAuth/reviewArtifact'
 import type { ArtifactReview, ReviewSeverity } from '@/lib/priorAuth/review/types'
 import { countBySeverity } from '@/lib/priorAuth/review/types'
+import { fillRepeats, fillReportText, logFill } from '@/lib/priorAuth/writeOnce'
 
 export interface FinalizeArgs {
   /** the assistant's final text, exactly as the model produced it */
@@ -65,11 +66,18 @@ export async function finalizeAssistantAnswer(
   // used to do — an artifact that lost its last brace is still worth repairing
   // rather than silently degrading to raw JSON text on screen.
   const parsed = parsePartialJson<Record<string, unknown>>(text)
-  if (!parsed || !isPriorAuthArtifact(parsed)) return passthrough(text)
+  if (!parsed || !isPriorAuthArtifact(parsed)) {
+    return passthrough(fillReportText(text, toolMessages))
+  }
+
+  // The model writes repeated codes and criteria once. Fill in the second copy
+  // before the review, so the checks and every client judge the full report.
+  const full = fillRepeats(parsed, toolMessages)
+  if (full.changed) logFill(full.stats, userId)
 
   const mode = args.mode ?? reviewModeFromEnv()
   const { artifact, review, filled, skipped, failed } = await reviewArtifact(
-    parsed,
+    full.artifact,
     toolMessages,
     { mode },
   )

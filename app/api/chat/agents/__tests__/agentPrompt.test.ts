@@ -1,4 +1,11 @@
-import { AGENT_SYSTEM_CONTENT, CHAT_SYSTEM_CONTENT, agentPrompt } from '../agentPrompt'
+import {
+  AGENT_SYSTEM_CONTENT,
+  CHAT_SYSTEM_CONTENT,
+  agentPrompt,
+  buildAgentSystemContent,
+} from '../agentPrompt'
+import { ARTIFACT_JSON_EXAMPLE } from '@/lib/priorAuth/artifactSchema'
+import { WRITE_ONCE_JSON_EXAMPLE } from '@/lib/priorAuth/writeOnce'
 
 describe('AGENT_SYSTEM_CONTENT', () => {
   it('enforces HIPAA / PHI removal', () => {
@@ -62,6 +69,31 @@ describe('AGENT_SYSTEM_CONTENT', () => {
   it('includes the legal disclaimer requirement', () => {
     expect(AGENT_SYSTEM_CONTENT).toMatch(/`disclaimer`/)
     expect(AGENT_SYSTEM_CONTENT).toMatch(/does not guarantee approval/)
+  })
+})
+
+describe('writing each repeat once', () => {
+  it('is on by default', () => {
+    expect(AGENT_SYSTEM_CONTENT).toBe(buildAgentSystemContent(true))
+    expect(AGENT_SYSTEM_CONTENT).toContain(WRITE_ONCE_JSON_EXAMPLE)
+  })
+
+  it('asks for the full text whenever the two copies would differ', () => {
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/whenever ANYTHING in its detail, status or sub-criteria would differ/)
+    expect(AGENT_SYSTEM_CONTENT).toMatch(/Never shorten, merge, reword or drop anything/)
+  })
+
+  it('leaves no trace when switched off', () => {
+    const old = buildAgentSystemContent(false)
+    expect(old).toContain(ARTIFACT_JSON_EXAMPLE)
+    expect(old).not.toMatch(/`ref`|\{ title, ref \}|on a single line/)
+    expect(old).toContain('suggestedCpt?: [{code,label}]')
+  })
+
+  it('does not touch the research rules or /chat', () => {
+    const research = (p: string) => p.slice(0, p.indexOf('**4. '))
+    expect(research(buildAgentSystemContent(true))).toBe(research(buildAgentSystemContent(false)))
+    expect(CHAT_SYSTEM_CONTENT).not.toMatch(/`ref`/)
   })
 })
 

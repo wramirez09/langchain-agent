@@ -1,6 +1,11 @@
 import React from "react";
 import { redactArtifact } from "@/lib/priorAuth/redactArtifact";
 import {
+  criterionSource,
+  listedBelowText,
+  showOnce,
+} from "@/lib/priorAuth/showOnce";
+import {
   Document,
   Page,
   Text,
@@ -307,6 +312,10 @@ const styles = StyleSheet.create({
     lineHeight: 1.5,
     color: MUTED,
     marginTop: 2,
+  },
+  criterionSource: {
+    fontSize: 7.5,
+    color: MUTED,
   },
   subCriteria: {
     borderLeftWidth: 2,
@@ -796,24 +805,34 @@ function OptCol({
 }) {
   const list = (codes ?? []).filter(Boolean);
   if (list.length === 0) return null;
+  // Descriptions already shown in Relevant Codes are left out by `showOnce`.
+  const codesOnly = list.every((c) => !c?.label);
   return (
     <View style={styles.fieldHalf}>
       <Text style={[styles.fieldLabel, { marginBottom: 5 }]}>{heading}</Text>
-      {list.map((c, i) => (
-        <View
-          key={i}
-          wrap={false}
-          style={{ flexDirection: "row", marginBottom: 5 }}
-        >
-          <CodeChip code={c?.code} />
-          <Text style={[styles.bulletText, { marginLeft: 6 }]}>
-            {c?.label}
-            {basePath ? (
-              <IssueChipPdf issues={issuesForPath(review, `${basePath}[${i}]`)} />
-            ) : null}
-          </Text>
-        </View>
-      ))}
+      <View style={codesOnly ? { flexDirection: "row", flexWrap: "wrap" } : {}}>
+        {list.map((c, i) => (
+          <View
+            key={i}
+            wrap={false}
+            style={{ flexDirection: "row", marginBottom: 5 }}
+          >
+            <CodeChip code={c?.code} />
+            <Text
+              style={
+                codesOnly
+                  ? { fontSize: 9.5, marginRight: 6 }
+                  : [styles.bulletText, { marginLeft: 6 }]
+              }
+            >
+              {c?.label}
+              {basePath ? (
+                <IssueChipPdf issues={issuesForPath(review, `${basePath}[${i}]`)} />
+              ) : null}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -978,6 +997,9 @@ function PolicyBlock({ p }: { p?: P<CoveragePolicy> }) {
           ))}
         </View>
       ) : null}
+      {listedBelowText(p) ? (
+        <Text style={styles.policyMeta}>{listedBelowText(p)}</Text>
+      ) : null}
       {src ? (
         <Link src={src} style={styles.policyLink}>
           View on CMS Medicare Coverage Database
@@ -1027,6 +1049,9 @@ function CriterionBlock({ c, child }: { c?: P<Criterion>; child?: boolean }) {
     <View>
       <Text style={child ? styles.criterionTitleChild : styles.criterionTitle}>
         {c.title}
+        {criterionSource(c) ? (
+          <Text style={styles.criterionSource}>{`  ${criterionSource(c)}`}</Text>
+        ) : null}
       </Text>
       {c.detail ? (
         <Text style={styles.criterionDetail}>{c.detail}</Text>
@@ -1267,8 +1292,9 @@ const ArtifactPdfDocument: React.FC<ArtifactPdfDocumentProps> = ({
   generatedAt,
 }) => {
   // A PDF is the most portable copy of the report, so it gets the same PHI
-  // scrub as the on-screen card and the MCP output.
-  const data = redactArtifact(artifact, { notice: false }).artifact;
+  // scrub as the on-screen card and the MCP output, and shows each passage
+  // once, as the card does.
+  const data = showOnce(redactArtifact(artifact, { notice: false }).artifact);
   // Order, ids, and presence conditions come from the shared manifest, so PDF
   // numbering matches the on-screen document by construction rather than by
   // keeping two hand-written lists in agreement.

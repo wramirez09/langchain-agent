@@ -26,6 +26,7 @@ import {
 } from "@/lib/priorAuth/artifactPresentation";
 import type { ArtifactReview, ReviewIssue } from "@/lib/priorAuth/review/types";
 import { docItemKey } from "@/lib/priorAuth/docChecks";
+import { criterionSource, listedBelowText } from "@/lib/priorAuth/showOnce";
 import { useOptionalPriorAuthDocChecks } from "@/components/providers/PriorAuthProvider";
 
 type P<T> = DeepPartial<T>;
@@ -456,10 +457,12 @@ function OptCol({
 }) {
   const list = (codes ?? []).filter(Boolean);
   if (list.length === 0) return null;
+  // Descriptions already shown in Relevant Codes are left out by `showOnce`.
+  const codesOnly = list.every((c) => !c?.label);
   return (
     <div>
       <h4 className="mb-3 text-[12px] font-semibold text-muted-foreground">{heading}</h4>
-      <ul className="flex flex-col gap-[13px]">
+      <ul className={codesOnly ? "flex flex-wrap gap-2" : "flex flex-col gap-[13px]"}>
         {list.map((c, i) => (
           <li
             key={i}
@@ -710,6 +713,11 @@ export function MedicarePoliciesCard({
                           ))}
                         </div>
                       ) : null}
+                      {listedBelowText(p) ? (
+                        <p className="mt-2.5 text-[13px] text-muted-foreground">
+                          {listedBelowText(p)}
+                        </p>
+                      ) : null}
                       {src ? (
                         <a
                           href={src}
@@ -767,6 +775,11 @@ function CriterionRow({ c, child }: { c?: P<Criterion>; child?: boolean }) {
           {c.title}
         </span>
         {/* <CritTag status={c.status} /> */}
+        {criterionSource(c) ? (
+          <span className="flex-none text-[11.5px] font-semibold tabular-nums text-muted-foreground">
+            {criterionSource(c)}
+          </span>
+        ) : null}
       </div>
       {c.detail ? (
         <div className="mt-1 text-[14px] leading-[1.55] text-muted-foreground">
