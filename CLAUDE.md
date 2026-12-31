@@ -107,9 +107,11 @@ This does not make the product a Business Associate.
 sent. `runAgent` (web, mobile, `/api/v1/agents` and the MCP screening) and
 `runChat` (`/api/v1/chat`) also run every user turn through
 `redactUserMessages` server-side, before the model and, in `runAgent`, before
-`chat_messages` persistence. It never rejects and logs counts only. Both passes
-are rule-based, not a guarantee: an unanchored name the rules miss still goes
-out.
+`chat_messages` persistence. The MCP lookup tools skip both, so
+`lib/mcp/scrub.ts` runs the same rules over their text arguments
+(`callStructuredTool` and `search`). It never rejects and logs counts only. All
+of these passes are rule-based, not a guarantee: an unanchored name the rules
+miss still goes out.
 
 ### Note ingest (`lib/phi`, `lib/noteIngest`, `app/api/notes/extract`)
 
