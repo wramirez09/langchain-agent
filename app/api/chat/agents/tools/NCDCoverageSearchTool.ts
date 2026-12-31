@@ -1,5 +1,6 @@
 import { StructuredTool } from "@langchain/core/tools";
 import { cache, TTL } from "@/lib/cache";
+import { getCmsList, putCmsList } from "./utils/cmsListCache";
 import {
   MedicareSearchInputSchema,
   MedicareSearchInput,
@@ -20,7 +21,7 @@ const CMS_NCD_BASE_HTML_URL =
   "https://www.cms.gov/medicare-coverage-database/view/ncd.aspx";
 
 async function fetchNcdList(): Promise<any> {
-  const cached = cache.get<any>(RAW_DATA_CACHE_KEY);
+  const cached = await getCmsList(RAW_DATA_CACHE_KEY);
   if (cached) {
     console.log(`[NCDCoverageSearchTool] Raw data cache hit (${cached.data?.length ?? 0} records)`);
     return cached;
@@ -40,7 +41,7 @@ async function fetchNcdList(): Promise<any> {
     console.log(`[NCDCoverageSearchTool] CMS fetch: ${Date.now() - fetchStart}ms`);
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     const data = await response.json();
-    cache.set(RAW_DATA_CACHE_KEY, data, TTL.LONG);
+    void putCmsList(RAW_DATA_CACHE_KEY, data);
     return data;
   } finally {
     clearTimeout(timeout);

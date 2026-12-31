@@ -1,5 +1,6 @@
 import { StructuredTool } from "@langchain/core/tools";
 import { cache, TTL } from "@/lib/cache";
+import { getCmsList, putCmsList } from "./utils/cmsListCache";
 import {
   MedicareSearchInputSchema,
   MedicareSearchInput,
@@ -19,7 +20,7 @@ const CMS_LOCAL_ARTICLES_API_URL =
 
 async function fetchLcaList(stateId: number): Promise<any> {
   const rawCacheKey = `cms-lca-raw-data:${stateId}`;
-  const cached = cache.get<any>(rawCacheKey);
+  const cached = await getCmsList(rawCacheKey);
   if (cached) {
     console.log(`[LocalCoverageArticleSearchTool] Raw data cache hit (${cached.data?.length ?? 0} records)`);
     return cached;
@@ -37,7 +38,7 @@ async function fetchLcaList(stateId: number): Promise<any> {
     console.log(`[LocalCoverageArticleSearchTool] CMS fetch: ${Date.now() - fetchStart}ms`);
     if (!response.ok) throw new Error(`Failed to fetch LCAs: ${response.status} ${response.statusText}`);
     const data = await response.json();
-    cache.set(rawCacheKey, data, TTL.LONG);
+    void putCmsList(rawCacheKey, data);
     return data;
   } finally {
     clearTimeout(timeout);
