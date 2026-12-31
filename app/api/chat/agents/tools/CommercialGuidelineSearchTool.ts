@@ -238,6 +238,11 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
       .filter(Boolean)
       .join(" \n ");
 
+    // Rank by the best section of the whole document rather than by its first
+    // 8,000 characters. Off until the section table is filled and
+    // `yarn eval:retrieval --compare` shows it is no worse.
+    const bySection = process.env.GUIDELINE_SECTION_SEARCH === "true";
+
     // Cache the entire RPC payload keyed on a hash of the normalized
     // input. Same query → same cache hit, no embedding or RPC call.
     const cacheKey = `commercial-search:v1:${sha256Hex(
@@ -250,6 +255,7 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
         // The two modes return different text, so they never share an entry.
         // Omitted when off (JSON.stringify drops undefined).
         whole: this.wholeTopMatch || undefined,
+        sections: bySection || undefined,
       }),
     )}`;
     const cached = cache.get<string>(cacheKey);
@@ -264,7 +270,10 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
       console.log(`[CommercialGuidelineSearchTool] Embed: ${Date.now() - embedStart}ms`);
 
       const rpcStart = Date.now();
-      const { data, error } = await supabaseAdmin.rpc("search_commercial_guidelines", {
+      const searchFn = bySection
+        ? "search_commercial_guidelines_by_section"
+        : "search_commercial_guidelines";
+      const { data, error } = await supabaseAdmin.rpc(searchFn, {
         q_text: queryText,
         // supabase-js serializes number[] for vector columns; convert
         // Float32Array → number[].
