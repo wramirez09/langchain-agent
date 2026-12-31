@@ -122,6 +122,20 @@ describe("renderPriorAuthMarkdown", () => {
     expect(md).not.toMatch(/\n{3,}/);
   });
 
+  it("prints a repeated criterion and code description once", () => {
+    const a = example();
+    const repeated = a.medicarePolicies![0].criteria![0];
+    a.medicalNecessityCriteria.push({ ...repeated, title: "Necessity" });
+    const md = renderPriorAuthMarkdown(a);
+    expect(md.split(repeated.detail!)).toHaveLength(2);
+    expect(md).toContain("- **Necessity** — Unknown _(NCD 220.2)_");
+    expect(md).toContain("This policy's criteria are listed under");
+    expect(md).toContain(
+      "**Likely CPT/HCPCS options:** 73721, 73722, 73723\n",
+    );
+    expect(md.split(a.relevantCodes.cpt[0].label)).toHaveLength(2);
+  });
+
   it("is deterministic", () => {
     expect(renderPriorAuthMarkdown(example())).toBe(
       renderPriorAuthMarkdown(example()),

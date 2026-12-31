@@ -55,3 +55,6 @@ next-env.d.ts
 
 # MCP Apps view build output (the checked-in copy is lib/mcp/apps/generated/)
 mcp-apps/*/dist/
+
+# yarn compare:reports output
+/compare-reports.json

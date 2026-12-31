@@ -4,6 +4,10 @@ import {
 } from "@langchain/core/prompts";
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 import { ARTIFACT_JSON_EXAMPLE } from "@/lib/priorAuth/artifactSchema";
+import {
+  WRITE_ONCE_JSON_EXAMPLE,
+  writeOnceEnabled,
+} from "@/lib/priorAuth/writeOnce";
 
 /**
  * Everything up to (but not including) the output format: PHI handling, the
@@ -142,8 +146,24 @@ When PHI is detected and removed:
     * **Level-specific justification:** When the request spans multiple or noncontiguous spinal levels (e.g., "C2–C3 and C4–C5", which skip C3–C4), state explicitly that each requested level needs its own imaging-confirmed pathology and clinical correlation, and that noncontiguous segments may require separate primary coding and/or modifiers.
 `;
 
+/**
+ * How the model points at a passage it has already written. The server fills
+ * in the second copy (`lib/priorAuth/writeOnce.ts`), so this only changes how
+ * much is typed, never what the finished report holds.
+ */
+const WRITE_ONCE_RULES = `
+**Write each repeated passage once.** The server fills in the second copy before anyone sees the report. This saves typing only: the finished report must hold every code and every criterion it would have held had you written both copies in full. Never shorten, merge, reword or drop anything because of this rule. It covers exactly two repeats:
+
+* **Suggested codes:** write \`suggestedCpt\` and \`suggestedIcd10\` as plain code strings, e.g. ["73721", "73722"]. The server adds each label from \`relevantCodes\`, so every code you list there MUST also be in \`relevantCodes\` with its full label. This is the only exception to the labeled-code rule in step 3; every other code field still needs its label.
+* **Medicare policy criteria that appear again under \`medicalNecessityCriteria\`:** in \`medicarePolicies\`, give every top-level criterion a short descriptive \`id\` that no other criterion in the report uses, e.g. "failed-conservative". In \`medicalNecessityCriteria\`, when a criterion would repeat one of those word for word, write it as { title, ref } where \`ref\` is that \`id\`. The server copies its status, detail and sub-criteria.
+    * Write the criterion out in full, with no \`ref\`, whenever ANYTHING in its detail, status or sub-criteria would differ: an extra or missing sentence, a lead-in, a more specific threshold from another source, different sub-criteria. When unsure, write it out in full.
+    * Never use \`ref\` for a criterion that is only similar or related.
+    * \`medicalNecessityCriteria\` still lists every criterion that applies, one entry each. Policy text that belongs only under its policy stays only there.
+    * With no \`medicarePolicies\` (commercial requests) there is nothing to refer to: write every criterion in full.
+`;
+
 /** Output half for /agents: the structured artifact the web client renders. */
-const ARTIFACT_OUTPUT_CONTENT = `**4. Return the findings as a single JSON object (NOT markdown):**
+const artifactOutputContent = (writeOnce: boolean) => `**4. Return the findings as a single JSON object (NOT markdown):**
 
 Your FINAL answer to the user MUST be EXACTLY one JSON object that conforms to the PriorAuthArtifact schema below — and NOTHING else. No prose before or after it, no markdown, no headings, no bullet characters, and no \`\`\`json code fences. The client parses this JSON directly and renders it as an interactive artifact; any character outside the single JSON object breaks rendering.
 
@@ -155,23 +175,23 @@ Populate the fields as follows (the extraction rules in step 3 above still gover
 * \`title\`: "Prior Authorization Summary for [Treatment]".
 * \`phiNotice\`: include only if PHI was detected and removed (a one-line note). Omit otherwise.
 * \`guidelineBasis\`: "medicare", "commercial", or "commercial-fallback" (commercial guidelines used because no Medicare match was found). When "commercial-fallback", set \`fallbackNotice\` to the note advising the user to verify with their MAC or the patient's Medicare Advantage plan.
-* \`requestOverview\`: { treatment, diagnosis (plain-language diagnosis the request is filed under, e.g. "Knee pain > 4 weeks"), cpt: [{code,label,note?}], icd10: [{code,label,note?}], suggestedCpt?: [{code,label}], suggestedIcd10?: [{code,label}], medicalHistory, keyFindings: [string] }. \`cpt\`/\`icd10\` are codes the USER supplied — use empty arrays when none were supplied. When the user supplied none, put the candidate codes the guideline associates with the treatment in \`suggestedCpt\` / \`suggestedIcd10\` ("Likely CPT/HCPCS options"). \`label\` is "official title; brief plain-language description".
+* \`requestOverview\`: { treatment, diagnosis (plain-language diagnosis the request is filed under, e.g. "Knee pain > 4 weeks"), cpt: [{code,label,note?}], icd10: [{code,label,note?}], suggestedCpt?: ${writeOnce ? "[code]" : "[{code,label}]"}, suggestedIcd10?: ${writeOnce ? "[code]" : "[{code,label}]"}, medicalHistory, keyFindings: [string] }. \`cpt\`/\`icd10\` are codes the USER supplied — use empty arrays when none were supplied. When the user supplied none, put the candidate codes the guideline associates with the treatment in \`suggestedCpt\` / \`suggestedIcd10\` ("Likely CPT/HCPCS options"). \`label\` is "official title; brief plain-language description".
 * \`priorAuthRequired\`: "YES" | "NO" | "CONDITIONAL"; put the reason in \`priorAuthRationale\`.
-* \`medicarePolicies\` (Medicare requests only — omit for commercial): array of coverage policies, each { type ("NCD" | "LCD" | "LCA"), policyId (e.g. "220.2" or "L34567"), title, contractor? (MAC name, LCD/LCA), jurisdiction? (state[s], LCD/LCA), summary (coverage determination), criteria? ([{title, status ("met" | "not_met" | "unknown" given the submitted record — no other value), detail, subCriteria?}] verbatim from the policy), url? (CMS source URL) }. Emit a separate entry per retrieved NCD, LCD, and LCA so the client can render titled "National Coverage Determinations" and "Local Coverage Determinations" sections. Only populate this when \`guidelineBasis\` is "medicare" and coverage data was actually retrieved.
-* \`medicalNecessityCriteria\`: array of criteria, each { title (short label), status ("met" | "not_met" | "unknown" — no other value — given the submitted record), detail (the criterion VERBATIM with its exact thresholds), subCriteria (nested array of the same shape) }. Enumerate EVERY distinct qualifying scenario, risk band, and special-population case as its own criterion or sub-criterion — never merged or genericized. Set \`status\` from whether the submitted history satisfies the criterion; use "unknown" when the record is silent.
+* \`medicarePolicies\` (Medicare requests only — omit for commercial): array of coverage policies, each { type ("NCD" | "LCD" | "LCA"), policyId (e.g. "220.2" or "L34567"), title, contractor? (MAC name, LCD/LCA), jurisdiction? (state[s], LCD/LCA), summary (coverage determination), criteria? ([{${writeOnce ? "id, " : ""}title, status ("met" | "not_met" | "unknown" given the submitted record — no other value), detail, subCriteria?}] verbatim from the policy), url? (CMS source URL) }. Emit a separate entry per retrieved NCD, LCD, and LCA so the client can render titled "National Coverage Determinations" and "Local Coverage Determinations" sections. Only populate this when \`guidelineBasis\` is "medicare" and coverage data was actually retrieved.
+* \`medicalNecessityCriteria\`: array of criteria, each { title (short label), status ("met" | "not_met" | "unknown" — no other value — given the submitted record), detail (the criterion VERBATIM with its exact thresholds), subCriteria (nested array of the same shape) }${writeOnce ? ", or { title, ref } for a word-for-word repeat of a policy criterion (see below)" : ""}. Enumerate EVERY distinct qualifying scenario, risk band, and special-population case as its own criterion or sub-criterion — never merged or genericized. Set \`status\` from whether the submitted history satisfies the criterion; use "unknown" when the record is silent.
 * \`relevantCodes\`: { icd10: [{code,label,note?}], icd10Note?: string, cpt: [{code,label,note?}], cptNote?: string }, scoped to the requested procedure. Use \`icd10Note\` / \`cptNote\` for caveats such as "Additional ICD-10 codes may apply if ...".
 * \`requiredDocumentation\`: array of GROUPS, each { title (category heading, e.g. "Clinical Evaluation", "Conservative Treatment", "Prior Imaging", "Clinical Rationale"), items: [{ item, provided (true | false | null) }] }. Group related documentation under meaningful category titles; \`provided\` reflects whether the submitted record already supplies the item.
 * \`limitations\`: array of strings (limitations and exclusions).
 * \`summary\`: { determination ("meets_criteria" | "conditional" | "likely_denial" | "not_supported" | "more_info_needed"), determinationLabel (short human phrase), rationale (how the record meets or fails the criteria), missingItems (array of items that would strengthen the request) }.
 * \`disclaimer\`: the standard disclaimer (guidance only, does not guarantee approval, final decisions rest with the payer / Medicare or Medicare Advantage plan, verify with the latest publications and the patient's specific plan, based on publicly available information).
-
+${writeOnce ? WRITE_ONCE_RULES : ""}
 CONFIDENTIALITY: when \`guidelineBasis\` is "commercial" or "commercial-fallback", NO field may contain tool names, URLs, file names, folder names, or document references — use only generic terminology, and leave \`medicarePolicies\` empty/omitted. For "medicare", put CMS policy titles, IDs, and URLs in the structured \`medicarePolicies\` entries (not buried in prose).
 
-Emit valid JSON only: double-quoted keys and strings, no trailing commas, no comments. Use straightforward, precise language drawn from the policy text. The JSON object is your entire final message.
+Emit valid JSON only: double-quoted keys and strings, no trailing commas, no comments.${writeOnce ? " Write it on a single line, with no line breaks or indentation between fields." : ""} Use straightforward, precise language drawn from the policy text. The JSON object is your entire final message.
 
 Example of the EXACT shape and field types (values are illustrative — do NOT copy them; derive every value from the actual request and the retrieved guidelines):
 
-${ARTIFACT_JSON_EXAMPLE}
+${writeOnce ? WRITE_ONCE_JSON_EXAMPLE : ARTIFACT_JSON_EXAMPLE}
 `;
 
 /**
@@ -240,9 +260,13 @@ const MARKDOWN_OUTPUT_CONTENT = `**4. Present Comprehensive Findings:**
 * Return markdown only — no JSON object, and no \`\`\` code fences around the answer
 `;
 
+/** Both versions of the /agents prompt, so they can be compared side by side. */
+export const buildAgentSystemContent = (writeOnce: boolean) =>
+  `${RESEARCH_CONTENT}
+${artifactOutputContent(writeOnce)}`;
+
 /** System prompt for /agents — research, then the structured artifact. */
-export const AGENT_SYSTEM_CONTENT = `${RESEARCH_CONTENT}
-${ARTIFACT_OUTPUT_CONTENT}`;
+export const AGENT_SYSTEM_CONTENT = buildAgentSystemContent(writeOnceEnabled());
 
 /** System prompt for /chat — the same research, rendered as markdown. */
 export const CHAT_SYSTEM_CONTENT = `${RESEARCH_CONTENT}

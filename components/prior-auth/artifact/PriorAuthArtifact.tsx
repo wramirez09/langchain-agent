@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/utils/cn";
 import { parseArtifactText } from "@/lib/priorAuth/extractArtifact";
 import { redactArtifact } from "@/lib/priorAuth/redactArtifact";
+import { showOnce } from "@/lib/priorAuth/showOnce";
 import {
   ARTIFACT_SECTIONS,
   has,
@@ -67,13 +68,16 @@ export function PriorAuthArtifact({
     return streaming ? <ArtifactSkeleton /> : null;
   }
 
+  // What the cards render: no passage twice. The actions keep the full report.
+  const shown = showOnce(data);
+
   const summaryDone = has(data.summary) && has(data.summary?.rationale);
 
   // Order, ids, and presence conditions come from the shared manifest so the
   // PDF numbers its sections identically. Numbering is derived from what's
   // present (stable because the JSON streams top-down in this order).
   const renderers: Record<ArtifactSectionId, (i: number) => React.ReactNode> = {
-    overview: (i) => <RequestOverviewCard id="overview" index={i} ov={data.requestOverview} />,
+    overview: (i) => <RequestOverviewCard id="overview" index={i} ov={shown.requestOverview} />,
     context: (i) => <ClinicalContextCard id="context" index={i} ov={data.requestOverview} />,
     authorization: (i) => (
       <PaRequiredCard
@@ -84,10 +88,10 @@ export function PriorAuthArtifact({
       />
     ),
     medicare: (i) => (
-      <MedicarePoliciesCard id="medicare" index={i} policies={data.medicarePolicies} />
+      <MedicarePoliciesCard id="medicare" index={i} policies={shown.medicarePolicies} />
     ),
     criteria: (i) => (
-      <CriteriaCard id="criteria" index={i} criteria={data.medicalNecessityCriteria} />
+      <CriteriaCard id="criteria" index={i} criteria={shown.medicalNecessityCriteria} />
     ),
     codes: (i) => <CodesCard id="codes" index={i} codes={data.relevantCodes} />,
     documentation: (i) => (

@@ -74,6 +74,15 @@ exists in the tools directory but is **not** registered and does not work
 (relative fetch URL, wrong response key, and it parses a Gemini-shaped response
 from an OpenAI call).
 
+**Report repeats.** A Medicare report states most policy criteria in two
+sections and every suggested code in two. The model writes each once, with
+`{ title, ref }` or a bare code standing in for the other copy, and
+`lib/priorAuth/writeOnce.ts` fills it in before review, storage or any client
+sees it; `REPORT_WRITE_ONCE=off` has the model write both. Stored and API data
+therefore stay complete, and `lib/priorAuth/showOnce.ts` drops the second copy
+at render time. A new renderer must go through `showOnce`. After changing the
+report instructions, run `yarn compare:reports` (calls OpenAI).
+
 **PHI.** The system prompt asks the model to strip identifiers, but an
 instruction inside the request cannot protect the request — the text has
 already reached OpenAI by the time it is read. The actual control is `lib/phi`,

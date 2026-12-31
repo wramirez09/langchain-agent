@@ -1,7 +1,8 @@
 // Build the MCP Apps view (mcp-apps/prior-auth-summary) and wrap the single
 // inlined HTML file as a TS string module the server can import without any
-// file tracing. Run by `yarn build:mcp-app` and `prebuild`; the output is
-// checked in so tests and `next dev` work without a build step.
+// file tracing. Run by `yarn build:mcp-app` and `yarn build` (Yarn 3 ignores
+// `pre` scripts, so it is part of the command); the output is checked in so
+// tests and `next dev` work without a build step.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
