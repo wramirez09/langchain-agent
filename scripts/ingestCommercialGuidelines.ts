@@ -5,10 +5,13 @@
  * front matter via gray-matter, extracts CPT/ICD-10 codes from the body,
  * embeds (title \n\n treatment \n\n body[0:8000]) with
  * text-embedding-3-small (batches of 100), and upserts each doc into
- * public.commercial_guidelines by `id`.
+ * public.commercial_guidelines by `id`. Each doc is also split into sections
+ * that cover its whole body, embedded into public.commercial_guideline_sections.
  *
  * Run:   yarn ts-node scripts/ingestCommercialGuidelines.ts
  *        (or `yarn ingest:commercial` once package.json is wired)
+ *        Add `--sections-only` to write the sections and leave the live
+ *        commercial_guidelines rows and the manifest alone.
  *
  * Idempotent — re-running rewrites embeddings + body for every doc.
  */
@@ -26,6 +29,7 @@ import { parseFrontMatter } from "../lib/frontMatter";
 
 import { supabaseAdmin } from "../lib/supabaseAdmin";
 import { embedMany } from "../lib/embeddings";
+import { sectionEmbeddingTexts } from "../lib/guidelineSections";
 import {
   extractCPTCodes,
   extractICD10Codes,
@@ -181,6 +185,58 @@ function writeManifest(files: string[]): void {
   console.log(`[ingest] Manifest written: ${MANIFEST_PATH}`);
 }
 
+/** Embed every section of every doc and replace its rows. Throws on failure. */
+async function ingestSections(docs: ParsedDoc[]): Promise<void> {
+  const sections = docs.flatMap((d) =>
+    sectionEmbeddingTexts(d).map((text, position) => ({
+      guidelineId: d.id,
+      position,
+      text,
+    })),
+  );
+  console.log(`[ingest] Embedding ${sections.length} sections`);
+  // Embed everything before writing anything, so an API failure part-way
+  // through cannot leave some documents covered and others not.
+  const rows: { guideline_id: string; position: number; embedding: number[] }[] =
+    [];
+  for (let i = 0; i < sections.length; i += BATCH) {
+    const slice = sections.slice(i, i + BATCH);
+    const vectors = await embedMany(
+      slice.map((s) => s.text),
+      { useCache: false },
+    );
+    slice.forEach((s, j) =>
+      rows.push({
+        guideline_id: s.guidelineId,
+        position: s.position,
+        embedding: Array.from(vectors[j]),
+      }),
+    );
+    console.log(`[ingest]   embedded ${rows.length}/${sections.length} sections`);
+  }
+
+  for (let i = 0; i < rows.length; i += 50) {
+    const { error } = await supabaseAdmin
+      .from("commercial_guideline_sections")
+      .upsert(rows.slice(i, i + 50), { onConflict: "guideline_id,position" });
+    if (error) throw new Error(`Section upsert at row ${i}: ${error.message}`);
+  }
+
+  // A doc that got shorter has fewer sections now; drop the leftovers.
+  const counts = new Map<string, number>(docs.map((d) => [d.id, 0]));
+  for (const r of rows)
+    counts.set(r.guideline_id, (counts.get(r.guideline_id) ?? 0) + 1);
+  for (const [id, count] of counts) {
+    const { error } = await supabaseAdmin
+      .from("commercial_guideline_sections")
+      .delete()
+      .eq("guideline_id", id)
+      .gte("position", count);
+    if (error) throw new Error(`Section cleanup for ${id}: ${error.message}`);
+  }
+  console.log(`[ingest] ${rows.length} sections written`);
+}
+
 async function main() {
   console.log(`[ingest] Scanning ${DATA_DIR}`);
   const files = walk(DATA_DIR);
@@ -198,6 +254,12 @@ async function main() {
     seen.add(d.id);
     return true;
   });
+
+  if (process.argv.includes("--sections-only")) {
+    await ingestSections(unique);
+    // Explicit exit: the Redis-backed cache can hold an open handle.
+    process.exit(0);
+  }
 
   console.log(`[ingest] Embedding ${unique.length} docs (batch=${BATCH})`);
   const allVectors: number[][] = new Array(unique.length);
@@ -245,6 +307,8 @@ async function main() {
       return;
     }
   }
+
+  await ingestSections(unique);
 
   // Refresh planner stats so the new HNSW + GIN indexes get used immediately.
   const { error: analyzeErr } = await supabaseAdmin.rpc("exec_sql", {

@@ -60,6 +60,8 @@ export async function GET() {
     // Off by default. On, MCP clients can read full commercial-payer guideline
     // bodies as resources.
     mcpGuidelineResources: process.env.MCP_EXPOSE_GUIDELINE_RESOURCES === "true",
+    // Commercial guideline search ranks by the best section of each document.
+    guidelineSectionSearch: process.env.GUIDELINE_SECTION_SEARCH === "true",
   };
 
   return NextResponse.json({

@@ -209,6 +209,26 @@ describe('CommercialGuidelineSearchTool', () => {
     expect(out.relatedMatches).toHaveLength(3)
   })
 
+  it('ranks by section only when switched on, without sharing a cache entry', async () => {
+    mockedRpc.mockResolvedValue({ data: [baseRow()], error: null } as any)
+    const before = process.env.GUIDELINE_SECTION_SEARCH
+    try {
+      delete process.env.GUIDELINE_SECTION_SEARCH
+      await tool.invoke({ query: 'lumbar mri' } as any)
+      process.env.GUIDELINE_SECTION_SEARCH = 'true'
+      await tool.invoke({ query: 'lumbar mri' } as any)
+    } finally {
+      if (before === undefined) delete process.env.GUIDELINE_SECTION_SEARCH
+      else process.env.GUIDELINE_SECTION_SEARCH = before
+    }
+
+    expect(mockedRpc.mock.calls.map(([fn]) => fn)).toEqual([
+      'search_commercial_guidelines',
+      'search_commercial_guidelines_by_section',
+    ])
+    expect(mockedRpc.mock.calls[1][1]).toEqual(mockedRpc.mock.calls[0][1])
+  })
+
   it('returns an error payload (not a throw) when the RPC errors', async () => {
     mockedRpc.mockResolvedValue({
       data: null,

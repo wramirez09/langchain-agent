@@ -69,6 +69,13 @@ Uses `createReactAgent` (LangGraph) with these tools:
 
 Responses stream via Vercel AI SDK `StreamingTextResponse`.
 
+Commercial guideline search ranks on keywords, codes, procedure names and an
+embedding. `commercial_guidelines.embedding` covers a document's first 8,000
+characters only; `commercial_guideline_sections` covers all of it
+(`lib/guidelineSections.ts`), and `GUIDELINE_SECTION_SEARCH=true` ranks each
+document by its best section. `yarn ingest:commercial` writes both tables.
+Check a ranking change with `yarn eval:retrieval --compare`.
+
 `createAgentTools()` in `lib/handlers/runAgent.ts` is the registry. `FileUploadTool`
 exists in the tools directory but is **not** registered and does not work
 (relative fetch URL, wrong response key, and it parses a Gemini-shaped response

@@ -14,7 +14,10 @@
  * entry is the ideal one. Cases where two documents genuinely both apply carry
  * more than one.
  *
- * Run: yarn eval:retrieval
+ * Run: yarn eval:retrieval             the search the app uses by default
+ *      yarn eval:retrieval --compare   that search and the by-section one side
+ *                                      by side; exits non-zero if by-section
+ *                                      is worse on top-1 or top-3
  */
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.development.local" });
@@ -72,9 +75,12 @@ const CASES: Case[] = [
   { query: "proton beam therapy for pediatric central nervous system tumor", accept: ["oncology-proton-beam-therapy", "ev-clinical-guideline-7001-proton-beam-radiation-2025", "imaging-surgery-cardiac-sleep-proton-proton-beam-radiation"] },
 ];
 
-async function rank(query: string): Promise<{ id: string; title: string; score: number }[]> {
+const CURRENT = "search_commercial_guidelines";
+const BY_SECTION = "search_commercial_guidelines_by_section";
+
+async function rank(fn: string, query: string): Promise<string[]> {
   const vec = await embedQuery(query);
-  const { data, error } = await supabaseAdmin.rpc("search_commercial_guidelines", {
+  const { data, error } = await supabaseAdmin.rpc(fn, {
     q_text: query,
     q_embedding: Array.from(vec),
     q_cpt: [],
@@ -83,45 +89,66 @@ async function rank(query: string): Promise<{ id: string; title: string; score: 
     max_results: 5,
   });
   if (error) throw new Error(`RPC failed: ${error.message}`);
-  return (data ?? []) as { id: string; title: string; score: number }[];
+  return ((data ?? []) as { id: string }[]).map((h) => h.id);
 }
 
-async function main() {
+async function evaluate(fn: string): Promise<{ top1: number; top3: number }> {
   let top1 = 0;
   let top3 = 0;
   const misses: string[] = [];
 
   for (const c of CASES) {
-    const hits = await rank(c.query);
-    const ids = hits.map((h) => h.id);
-    const at1 = c.accept.includes(ids[0]);
-    const at3 = ids.slice(0, 3).some((id) => c.accept.includes(id));
-    if (at1) top1++;
-    if (at3) top3++;
-    if (!at1) {
-      misses.push(
-        [
-          `  ✗ ${c.query}`,
-          `      want: ${c.accept.join(" | ")}`,
-          `      got:  ${ids.slice(0, 3).join(", ") || "(nothing)"}`,
-        ].join("\n"),
-      );
+    const ids = await rank(fn, c.query);
+    if (ids.slice(0, 3).some((id) => c.accept.includes(id))) top3++;
+    if (c.accept.includes(ids[0])) {
+      top1++;
+      continue;
     }
+    misses.push(
+      [
+        `  ✗ ${c.query}`,
+        `      want: ${c.accept.join(" | ")}`,
+        `      got:  ${ids.slice(0, 3).join(", ") || "(nothing)"}`,
+      ].join("\n"),
+    );
   }
 
   const pct = (n: number) => ((n / CASES.length) * 100).toFixed(1);
-  console.log(`\nRetrieval accuracy over ${CASES.length} known-item queries`);
+  console.log(`\n${fn}: ${CASES.length} known-item queries`);
   console.log(`  top-1: ${top1}/${CASES.length}  (${pct(top1)}%)`);
   console.log(`  top-3: ${top3}/${CASES.length}  (${pct(top3)}%)`);
   if (misses.length) {
     console.log(`\nMisses (not ranked first):`);
     console.log(misses.join("\n"));
   }
+  return { top1, top3 };
+}
+
+async function main() {
+  const current = await evaluate(CURRENT);
+  let failed = current.top1 < CASES.length;
+
+  if (process.argv.includes("--compare")) {
+    // An empty section table makes both searches score the same, which would
+    // read as a pass.
+    const { count, error } = await supabaseAdmin
+      .from("commercial_guideline_sections")
+      .select("guideline_id", { count: "exact", head: true });
+    if (error || !count) {
+      throw new Error(
+        `No sections to compare (${error?.message ?? "table is empty"}). Run \`yarn ingest:commercial --sections-only\` first.`,
+      );
+    }
+    const bySection = await evaluate(BY_SECTION);
+    failed = bySection.top1 < current.top1 || bySection.top3 < current.top3;
+    console.log(`\nBy section is ${failed ? "WORSE: keep it off" : "no worse"}.`);
+  }
+
   console.log("");
-  // Non-zero exit on a top-1 regression makes this usable as a gate.
+  // Non-zero exit on a regression makes this usable as a gate.
   // Explicit exit: the Redis-backed embedding cache holds an open handle, so
   // the process would otherwise sit there after the report is printed.
-  process.exit(top1 < CASES.length ? 1 : 0);
+  process.exit(failed ? 1 : 0);
 }
 
 main().catch((err) => {

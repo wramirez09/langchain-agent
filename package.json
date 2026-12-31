@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"app\"",
     "ingest:commercial": "ts-node --transpile-only -P scripts/tsconfig.json scripts/ingestCommercialGuidelines.ts",
+    "eval:retrieval": "ts-node --transpile-only -P scripts/tsconfig.json scripts/evalRetrieval.ts",
     "build:ncd-codes": "ts-node --transpile-only -P scripts/tsconfig.json scripts/ncdCodes/build.ts",
     "build:cpt-descriptors": "ts-node --transpile-only -P scripts/tsconfig.json scripts/cptDescriptors/build.ts",
     "test": "jest",
