@@ -1,6 +1,6 @@
 # Terms of Service
 
-**Last Updated:** April 11, 2026
+**Last Updated:** December 22, 2026
 
 ## 1. Acceptance of Terms
 
@@ -25,7 +25,9 @@ NoteDoctorAiprovides authorization readiness analysis and documentation review t
 ## 4. Subscription and Payment
 
 ### 4.1 Subscription Plans
-- The Service is provided on a subscription basis
+The free plan includes up to 5 queries per month for 2 consecutive months from account signup. Screenings, follow-up questions and API or MCP lookups count toward the same limit. Each query counts when it starts. The allowance resets once, one month after signup. The reset and expiration fall on the original signup day and time in UTC, or on the last day of a shorter month at that time. Unused queries do not carry over. When the free plan ends, you must upgrade to continue running queries. The free plan does not convert automatically to a paid subscription.
+
+- Paid plans are provided on a subscription basis
 - Subscription fees are billed in advance on a recurring basis
 - All fees are non-refundable except as required by law
 

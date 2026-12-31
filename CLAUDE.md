@@ -42,7 +42,9 @@ NoteDoctorAiis a healthcare prior authorization (PA) readiness screening platfor
 
 ### Application Flow
 
-1. Public landing (`/`) → Supabase signup → `/auth/accept-terms` → Stripe checkout → password setup
+1. Public landing (`/`) → `/auth/sign-up` (plan, name, email and the three
+   agreements on one page) → Free: email link, or Pro: Stripe checkout →
+   password setup. `/auth/accept-terms` only redirects to `/auth/sign-up`.
 2. Authenticated users land at `/agents` — the main protected dashboard
 
 ### Key Directories
@@ -102,11 +104,14 @@ which runs in the browser:
 
 This does not make the product a Business Associate.
 `documents/privacy-policy.md` still disclaims that, and raw note text is never
-sent. `runAgent` also runs every user turn through `redactUserMessages`
-server-side (web, mobile, public API and MCP all pass through it), before the
-model and before `chat_messages` persistence. It never rejects and logs counts
-only. Both passes are rule-based, not a guarantee: an unanchored name the
-rules miss still goes out.
+sent. `runAgent` (web, mobile, `/api/v1/agents` and the MCP screening) and
+`runChat` (`/api/v1/chat`) also run every user turn through
+`redactUserMessages` server-side, before the model and, in `runAgent`, before
+`chat_messages` persistence. The MCP lookup tools skip both, so
+`lib/mcp/scrub.ts` runs the same rules over their text arguments
+(`callStructuredTool` and `search`). It never rejects and logs counts only. All
+of these passes are rule-based, not a guarantee: an unanchored name the rules
+miss still goes out.
 
 ### Note ingest (`lib/phi`, `lib/noteIngest`, `app/api/notes/extract`)
 
@@ -210,6 +215,40 @@ introspection to MCP clients (Claude Code, Claude Desktop, Cursor) over
 
 All `/agents/*` and `/protected/*` routes require authentication. Terms acceptance is stored as `term_of_agreement` boolean on the `profiles` table.
 
+### Plans and billing (`lib/billing/`)
+
+`entitlement.ts` is the single source of truth for both "what plan is this
+user on" and "which subscription do we bill" — `getActiveSubscription()` feeds
+`getEntitlement()` and `reportUsage()` alike, so **metered ⇔ paid**.
+
+- **paid**: a `subscriptions` row in `active`/`trialing`/`past_due`.
+- **comp**: a `plan_overrides` row (admin-created accounts) — unlimited,
+  never metered. Set it in the Supabase dashboard for new admin-created users.
+- **free** — all other accounts, including canceled subscribers. Each user gets
+  five queries per month for two consecutive months from account creation.
+  Screenings, follow-ups, chat and MCP lookups use one shared balance.
+  The UTC signup anniversary anchors each reset. Shorter months use their
+  last day. The second period has no further reset.
+
+Apply `supabase/migrations/20261222120000_two_month_free_plan.sql` before deploying
+the app. It requires `20261221120000_free_query_quota.sql` and preserves all usage.
+Free access ends two months after the original signup for existing accounts too.
+Do not rerun the original free-tier backfill. It would grant comp
+access to newer free accounts. The old quota environment variables are unused.
+
+The service-role RPC `free_query_quota` reserves one slot per accepted request
+after validation and idempotency replay checks, before starting work. Requests
+that have started still count if interrupted. On first use in a period, existing
+usage logs in that period count toward the cap. Reading the balance never spends
+a slot. A denied query returns HTTP 402 or an MCP tool error. If the plan or
+quota cannot be verified, query execution stops. Upgrades remain available.
+
+Free signup skips Stripe: `/api/auth/free-signup` (Supabase email link,
+per-IP limited) → `/auth/callback` → password form with `?welcome=1` →
+`/api/auth/complete-signup` writes the profile. Upgrades go through
+`upgradeCheckout.ts`, which sets `client_reference_id` so the webhook links by
+user id; `/api/stripe/billing` hands free users that checkout instead of a 404.
+
 ## Environment Variables
 
 See `.env.example` for the full contract — every variable with a one-line
@@ -231,7 +270,10 @@ Five that fail quietly and are worth knowing:
 - `UPSTASH_REDIS_REST_URL` / `_TOKEN` — unset means the rate limiter fails
   OPEN, the API-key cache is bypassed, and `Idempotency-Key` is ignored. On the
   MCP surface it also disables the derived idempotency key, so a client that
-  times out on a screening retries into a second billed run.
+  times out on a screening retries into a second billed run. The Medicare
+  lists and title vectors are then rebuilt by every new instance instead of
+  shared. Only published CMS text may go in that shared copy
+  (`embedMany(…, { shared: true })`), never anything a user typed.
 - `MCP_EXPOSE_GUIDELINE_RESOURCES` — `true` publishes full commercial-payer
   guideline bodies as MCP resources. Default off; reported by `/api/debug` as
   `flags.mcpGuidelineResources` (a sibling of `checks`, deliberately — a

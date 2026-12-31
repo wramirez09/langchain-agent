@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { McpCallContext } from "./context";
 import { normalizeToolText, truncateForClient } from "./limits";
+import { scrubLookupArgs } from "./scrub";
 
 /** The slice of LangChain's `StructuredTool` this bridge actually uses. */
 type StructuredToolLike = { invoke: (args: any) => Promise<unknown> };
@@ -25,6 +26,9 @@ function textResult(text: string): CallToolResult {
  * every `initialize` and `tools/list` — i.e. on every client's first request,
  * before anyone has called a tool.
  *
+ * The arguments are de-identified first (`scrubLookupArgs`): the tools send
+ * them to OpenAI, and nothing upstream of here has redacted them.
+ *
  * Metering happens only when the underlying tool actually produced output. A
  * deployment-configuration failure or an upstream error delivered nothing, and
  * billing for it would be billing for an error message.
@@ -36,6 +40,9 @@ export async function callStructuredTool(opts: {
   usageType: string;
 }): Promise<CallToolResult> {
   const { load, args, ctx, usageType } = opts;
+
+  const denied = await ctx.quota("lookup");
+  if (denied) return toolError(denied);
 
   let tool: StructuredToolLike;
   try {
@@ -49,7 +56,7 @@ export async function callStructuredTool(opts: {
 
   let raw: unknown;
   try {
-    raw = await tool.invoke(args);
+    raw = await tool.invoke(scrubLookupArgs(args));
   } catch (e) {
     // Upstream (CMS, Supabase, OpenAI) failures are retryable by the model, so
     // they are tool errors rather than protocol errors.

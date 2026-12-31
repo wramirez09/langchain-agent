@@ -5,7 +5,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { resolveApiAuth, touchApiKey } from "@/lib/auth/resolveApiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
+import { planGate, quotaGate } from "@/lib/billing/planGate";
 import { runChat, ChatStreamError } from "@/lib/handlers/runChat";
 import {
   apiError,
@@ -61,12 +61,10 @@ export async function POST(req: NextRequest) {
     return apiError("forbidden", "This key is not scoped for the chat endpoint.", 403);
   }
 
-  const access = await userHasApiAccess(auth.createdBy);
-  if (!access.allowed) {
-    return apiError("payment_required", "The API requires an active subscription.", 402);
-  }
+  const gate = await planGate(auth.createdBy, auth.tier);
+  if (!gate.ok) return gate.response;
 
-  const rl = await checkRateLimit(auth.orgId, auth.apiKeyId, auth.tier);
+  const rl = await checkRateLimit(auth.orgId, auth.apiKeyId, gate.tier);
   const rlHeaders = rateLimitHeaders(rl);
   if (!rl.success) return rateLimitedResponse(rl);
 
@@ -99,6 +97,9 @@ export async function POST(req: NextRequest) {
   });
   if (idem.kind === "replay" || idem.kind === "conflict") return idem.response;
   const commit = idem.kind === "proceed" ? idem.commit : async (r: Response) => r;
+
+  const denied = await quotaGate(auth.createdBy, gate.plan);
+  if (denied) return commit(denied);
 
   waitUntil(touchApiKey(auth.apiKeyId));
 

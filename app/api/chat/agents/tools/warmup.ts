@@ -1,12 +1,19 @@
-import { cache, TTL } from "@/lib/cache";
+import { cache } from "@/lib/cache";
 import { embedMany } from "@/lib/embeddings";
+import { isRedisConfigured } from "@/lib/redis";
 import { resolveCmsStateId } from "./cmsStateIds";
+import { getCmsList, putCmsList } from "./utils/cmsListCache";
 
 // Fire-and-forget cold-start warmup for the Medicare hybrid index. Runs
 // once per process at module init (idempotent via cache.has). Targets the
 // fetch-then-embed pipeline that dominates a cold p95:
 //   - NCD list (national, ~100-200 records)
 //   - LCD + LCA list for a small set of top-traffic states
+//
+// With Redis configured, the lists and the title vectors come from the copy all
+// instances share. The states' vectors are then left for the first search that
+// needs them: that is one quick read, while preloading all four states would
+// download about 8 MB per instance, mostly for states nobody asks about.
 //
 // Errors are swallowed so a CMS hiccup doesn't crash the agents route.
 
@@ -24,6 +31,8 @@ async function fetchAndCache(
   cacheKey: string,
 ): Promise<any[] | null> {
   if (cache.has(cacheKey)) return null;
+  const shared = await getCmsList(cacheKey);
+  if (shared) return shared.data;
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);
@@ -34,7 +43,7 @@ async function fetchAndCache(
       return null;
     }
     const data = await res.json();
-    cache.set(cacheKey, data, TTL.LONG);
+    void putCmsList(cacheKey, data);
     return Array.isArray(data?.data) ? data.data : null;
   } catch (err) {
     console.warn(`[warmup] fetch failed for ${url}:`, (err as Error).message);
@@ -49,7 +58,7 @@ async function warmEmbeddings(records: any[] | null) {
       .map((r) => `${r.title ?? ""} ${r.document_display_id ?? ""}`.trim())
       .filter((t) => t.length > 0);
     if (titles.length === 0) return;
-    await embedMany(titles);
+    await embedMany(titles, { shared: true });
   } catch (err) {
     console.warn(`[warmup] embedding failed:`, (err as Error).message);
   }
@@ -84,6 +93,7 @@ export function startCmsWarmup(): void {
         `${CMS_LOCAL_ARTICLES_API_URL}?state_id=${stateId}&status=A`,
         `cms-lca-raw-data:${stateId}`,
       );
+      if (isRedisConfigured()) continue;
       // Embeddings are the slow part; serialize per state to avoid a
       // thundering herd against the OpenAI embeddings endpoint at boot.
       await warmEmbeddings(lcdRecords);

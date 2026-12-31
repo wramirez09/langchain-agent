@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireOrg } from "@/lib/api/requireOrg";
-import { userHasApiAccess } from "@/lib/billing/apiAccess";
 import { generateApiKey } from "@/lib/auth/apiKeys";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -68,15 +67,9 @@ export async function POST(req: Request) {
   const s = await requireOrg();
   if (s instanceof Response) return s;
 
-  // Subscriber-only. This mirrors the gate the real endpoints enforce, and
-  // fails fast before minting anything.
-  const access = await userHasApiAccess(s.userId);
-  if (!access.allowed) {
-    return NextResponse.json(
-      { error: "The API playground requires an active subscription.", reason: access.reason },
-      { status: 402 },
-    );
-  }
+  // No plan gate: the playground calls the real endpoints with a key created
+  // by this user, so the free-plan quota is enforced there and its 402 is
+  // relayed to the UI like any other response.
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {

@@ -133,7 +133,7 @@ describe("tools", () => {
     delete process.env.MCP_EXPOSE_GUIDELINE_RESOURCES;
     metered = [];
     const server = new McpServer({ name: "t", version: "0.0.0" });
-    registerSearchFetchTools(server, { auth, meter: (t) => metered.push(t) });
+    registerSearchFetchTools(server, { auth, meter: (t) => metered.push(t), quota: async () => null });
     const [c, s] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: "harness", version: "1.0.0" });
     await Promise.all([server.connect(s), client.connect(c)]);
@@ -158,6 +158,23 @@ describe("tools", () => {
     expect(res.structuredContent.results).toHaveLength(2);
     expect(JSON.parse(res.content[0].text)).toEqual(res.structuredContent);
     expect(metered).toEqual(["mcp_tool"]);
+  });
+
+  it("search de-identifies the query before either source sees it", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    ncdInvoke.mockResolvedValue(ncdOut);
+    guidelineInvoke.mockResolvedValue(guidelineOut);
+    await client.callTool({
+      name: "search",
+      arguments: { query: "john wayne cardiac rehab MRN: 4429301" },
+    });
+
+    for (const source of [ncdInvoke, guidelineInvoke]) {
+      const { query } = source.mock.calls.at(-1)![0] as { query: string };
+      expect(query).toContain("cardiac rehab");
+      expect(query).not.toMatch(/wayne|4429301/i);
+    }
+    warn.mockRestore();
   });
 
   it("search still answers when one source fails", async () => {

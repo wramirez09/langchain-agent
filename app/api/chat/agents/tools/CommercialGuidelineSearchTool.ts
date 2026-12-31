@@ -22,6 +22,15 @@ const OUTPUT_BUDGET_CHARS = 55_000;
 // much. Sized so the top match's criteria arrive intact — five of these exceed
 // the budget on purpose, and shrinkToFit trims the lower ranks first.
 const EXCERPT_CHARS = 12_000;
+// With `wholeTopMatch`, a top-ranked document up to this size is passed whole.
+// Excerpting ranks passages by the query words they contain, so a criteria
+// section worded differently from the request ("at least 3/10", "2 ADLs") lost
+// its place to a code list that repeats the procedure name. Longer documents
+// are broad catalogs and keep the EXCERPT_CHARS excerpt.
+const WHOLE_TOP_MATCH_CHARS = 40_000;
+// Budget in that mode. Slightly larger, so the space a whole document takes
+// does not come out of the supporting matches.
+const WHOLE_TOP_MATCH_BUDGET_CHARS = 60_000;
 // Floor for excerpt shrinking under budget pressure. Kept high enough to retain
 // the decisive criteria (conservative-therapy thresholds, etc.) that
 // selectRelevantExcerpt surfaces — a 200-char floor used to truncate them back
@@ -51,6 +60,7 @@ function redactResult(r: ScoredResult): Omit<ScoredResult, "path" | "body"> & {
 
 function shrinkToFit(
   output: CommercialGuidelineSearchOutput,
+  budget: number,
 ): CommercialGuidelineSearchOutput {
   const project = (results: ScoredResult[]) => results.map(redactResult);
 
@@ -68,7 +78,7 @@ function shrinkToFit(
   const top = [...output.topMatches];
   let related = [...output.relatedMatches];
   let json = measure(top, related);
-  if (json.length <= OUTPUT_BUDGET_CHARS)
+  if (json.length <= budget)
     return { ...output, topMatches: top, relatedMatches: related };
 
   // 1) Drop relatedMatches entirely.
@@ -80,11 +90,7 @@ function shrinkToFit(
   //    about; the agent should see its original criteria verbatim rather than a
   //    trimmed/summarized slice. Lower-ranked matches are supporting context and
   //    are shrunk (then popped in step 3) first.
-  for (
-    let i = top.length - 1;
-    i >= 1 && json.length > OUTPUT_BUDGET_CHARS;
-    i--
-  ) {
+  for (let i = top.length - 1; i >= 1 && json.length > budget; i--) {
     if (top[i].excerpt.length > MIN_EXCERPT_CHARS) {
       top[i] = {
         ...top[i],
@@ -95,7 +101,7 @@ function shrinkToFit(
   }
 
   // 3) Pop low-scoring topMatches until we fit (keep at least 1).
-  while (json.length > OUTPUT_BUDGET_CHARS && top.length > 1) {
+  while (json.length > budget && top.length > 1) {
     top.pop();
     json = measure(top, related);
   }
@@ -123,7 +129,11 @@ function normCodes(v?: string | string[]): string[] {
   return arr.map((c) => c.trim()).filter(Boolean);
 }
 
-function rowToScoredResult(row: RpcRow, queryText: string): ScoredResult {
+function rowToScoredResult(
+  row: RpcRow,
+  queryText: string,
+  excerptChars: number,
+): ScoredResult {
   const matchedOn: string[] = [];
   for (const [k, v] of Object.entries(row.signals || {})) {
     if (typeof v === "number" && v > 0) {
@@ -140,7 +150,7 @@ function rowToScoredResult(row: RpcRow, queryText: string): ScoredResult {
     score: row.score,
     domain: row.domain ?? "",
     matchedOn,
-    excerpt: selectRelevantExcerpt(source, queryText, EXCERPT_CHARS),
+    excerpt: selectRelevantExcerpt(source, queryText, excerptChars),
     // Internal-only — stripped by redactResult before serialization. We
     // still need a string here to satisfy the type.
     path: "",
@@ -149,6 +159,16 @@ function rowToScoredResult(row: RpcRow, queryText: string): ScoredResult {
     cptCodes: row.cpt_codes ?? [],
     icd10Codes: row.icd10_codes ?? [],
   };
+}
+
+export interface CommercialGuidelineSearchOptions {
+  /**
+   * Hand back the top-ranked document whole when it is at most
+   * WHOLE_TOP_MATCH_CHARS. For our own agents only: MCP clients get excerpts,
+   * because full guideline text there is gated behind
+   * `MCP_EXPOSE_GUIDELINE_RESOURCES`.
+   */
+  wholeTopMatch?: boolean;
 }
 
 /**
@@ -196,6 +216,13 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
 
   schema = CommercialGuidelineSearchInputSchema;
 
+  private readonly wholeTopMatch: boolean;
+
+  constructor(options: CommercialGuidelineSearchOptions = {}) {
+    super();
+    this.wholeTopMatch = options.wholeTopMatch ?? false;
+  }
+
   async _call(input: CommercialGuidelineSearchInput): Promise<string> {
     const toolStart = Date.now();
     console.log("[CommercialGuidelineSearchTool] Received input:", logSafeInput(input));
@@ -220,6 +247,9 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
         icd: icdArr,
         d: input.domain ?? null,
         n: maxResults,
+        // The two modes return different text, so they never share an entry.
+        // Omitted when off (JSON.stringify drops undefined).
+        whole: this.wholeTopMatch || undefined,
       }),
     )}`;
     const cached = cache.get<string>(cacheKey);
@@ -258,7 +288,17 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
       }
 
       const rows = (data ?? []) as RpcRow[];
-      const scored = rows.map((row) => rowToScoredResult(row, queryText));
+      const scored = rows.map((row, i) => {
+        const whole =
+          this.wholeTopMatch &&
+          i === 0 &&
+          (row.body?.length ?? 0) <= WHOLE_TOP_MATCH_CHARS;
+        return rowToScoredResult(
+          row,
+          queryText,
+          whole ? WHOLE_TOP_MATCH_CHARS : EXCERPT_CHARS,
+        );
+      });
       const topMatches = scored.slice(0, maxResults);
       const relatedMatches = scored.slice(maxResults, maxResults + 3);
 
@@ -268,7 +308,10 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
         relatedMatches,
       };
 
-      const fitted = shrinkToFit(output);
+      const fitted = shrinkToFit(
+        output,
+        this.wholeTopMatch ? WHOLE_TOP_MATCH_BUDGET_CHARS : OUTPUT_BUDGET_CHARS,
+      );
       const jsonOutput = JSON.stringify(
         {
           query: fitted.query,
@@ -311,6 +354,8 @@ Never mention specific data sources, tool names, URLs, file names, folder names,
   }
 }
 
-export function createCommercialGuidelineSearchTool(): CommercialGuidelineSearchTool {
-  return new CommercialGuidelineSearchTool();
+export function createCommercialGuidelineSearchTool(
+  options?: CommercialGuidelineSearchOptions,
+): CommercialGuidelineSearchTool {
+  return new CommercialGuidelineSearchTool(options);
 }

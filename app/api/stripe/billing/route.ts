@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { getStripe } from "@/lib/stripe";
 import { createClient } from "@/app/utils/server";
+import { getEntitlement } from "@/lib/billing/entitlement";
+import { createUpgradeCheckout } from "@/lib/billing/upgradeCheckout";
 
 
 
@@ -29,7 +31,16 @@ export async function POST() {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        // 2. Fetch stripe_customer_id from profiles table
+        // 2. Free-plan users (including canceled subscribers) have nothing to
+        //    manage yet: every Billing entry point sends them to an upgrade
+        //    checkout instead of a 404. `upgrade: true` lets a caller label it.
+        const { plan } = await getEntitlement(user.id);
+        if (plan === "free") {
+            const url = await createUpgradeCheckout({ id: user.id, email: user.email });
+            return NextResponse.json({ url, upgrade: true });
+        }
+
+        // 3. Fetch stripe_customer_id from profiles table
         const { data: profile, error: profileError } = await supabase
             .from("profiles")
             .select("stripe_customer_id")

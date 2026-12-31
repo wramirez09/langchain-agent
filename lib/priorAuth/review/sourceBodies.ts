@@ -1,12 +1,13 @@
 /**
  * Reads full guideline text straight from the corpus for the review gate.
  *
- * The agent never sees a whole document — `CommercialGuidelineSearchTool` hands
- * it a relevance-selected excerpt capped at 12k characters, shrunk further when
- * the tool output exceeds its budget, against bodies that run past 17k. That is
- * the right trade for the agent, which needs the decisive passages inside a
- * prompt. It is the wrong basis for a check: text quoted correctly from a part
- * of the document the excerpt happened to drop would look invented.
+ * The agent often sees only part of a document — `CommercialGuidelineSearchTool`
+ * hands it the top match whole when it is short enough, and otherwise a
+ * relevance-selected excerpt capped at 12k characters, shrunk further when the
+ * tool output exceeds its budget. That is the right trade for the agent, which
+ * needs the decisive passages inside a prompt. It is the wrong basis for a
+ * check: text quoted correctly from a part of the document the excerpt happened
+ * to drop would look invented.
  *
  * So the review reads the source itself. This is the only place in the review
  * subtree that touches the database, kept apart from `evidence.ts` so that

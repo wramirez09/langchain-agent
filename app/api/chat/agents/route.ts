@@ -5,6 +5,7 @@ import { getUserFromRequest } from "../../../../lib/auth/getUserFromRequest";
 import { errorTracker } from "@/lib/error-tracking";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { runAgent } from "@/lib/handlers/runAgent";
+import { consumeQuery, upgradeUrl } from "@/lib/billing/entitlement";
 import type { ErrorResponder } from "@/lib/handlers/types";
 
 // Vercel Pro plan ceiling. Mobile agent runs commonly take 45-65s; web
@@ -164,6 +165,27 @@ export async function POST(req: NextRequest) {
           { status: 429, headers: { ...cors, "Retry-After": "3600" } },
         );
       }
+    }
+
+    /* ---------- FREE-PLAN QUOTA ---------- */
+    const quota = await consumeQuery(userId!);
+    if (quota.unavailable) {
+      return respondError({ code: "QUOTA_UNAVAILABLE", message: "Unable to verify your allowance. Please try again later.", status: 503 });
+    }
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          error: "QUOTA_EXCEEDED",
+          requestId: null,
+          used: quota.used,
+          limit: quota.limit,
+          resetsAt: quota.resetsAt,
+          expiresAt: quota.expiresAt,
+          expired: quota.expired,
+          upgradeUrl: upgradeUrl(),
+        },
+        { status: 402, headers: cors },
+      );
     }
 
     /* ---------- EXECUTE ---------- */

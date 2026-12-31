@@ -16,7 +16,7 @@ const auth: ApiAuthContext = {
 
 function ctxWithMeter(): { ctx: McpCallContext; metered: string[] } {
   const metered: string[] = [];
-  return { ctx: { auth, meter: (t) => metered.push(t) }, metered };
+  return { ctx: { auth, meter: (t) => metered.push(t), quota: async () => null }, metered };
 }
 
 const textOf = (r: { content: any[] }) => r.content[0].text as string;
@@ -27,6 +27,21 @@ describe("callStructuredTool", () => {
     warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => warn.mockRestore());
+
+  it("refuses a free caller over quota before loading, running or metering anything", async () => {
+    const metered: string[] = [];
+    const load = jest.fn();
+    const result = await callStructuredTool({
+      load,
+      args: { query: "mri knee" },
+      ctx: { auth, meter: (t) => metered.push(t), quota: async () => "Free plan limit reached" },
+      usageType: "mcp_tool",
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result as any)).toBe("Free plan limit reached");
+    expect(load).not.toHaveBeenCalled();
+    expect(metered).toEqual([]);
+  });
 
   it("returns the tool's JSON and meters the call once", async () => {
     const { ctx, metered } = ctxWithMeter();

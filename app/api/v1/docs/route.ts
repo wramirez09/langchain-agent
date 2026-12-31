@@ -1,3 +1,5 @@
+import { FREE_MONTHS, FREE_QUERIES } from "@/lib/billing/freeLimits";
+
 // Self-contained HTML docs for the public API. No external scripts (the app CSP
 // blocks third-party script-src), so this is static HTML + inline styles. The
 // machine-readable spec lives at /openapi.yaml for import into Postman/Scalar.
@@ -242,7 +244,7 @@ const HTML = `<!doctype html>
     </figure>
     <div class="scopes"><span class="tag">scope: agents</span><span class="tag">scope: chat</span></div>
     <div class="callout">Each key is scoped. Calling an endpoint a key isn't scoped for returns
-    <code>403</code>. API access also depends on your plan — see <code>402</code> under Errors.</div>
+    <code>403</code>. Every plan includes the API; the free plan has a monthly allowance — see <code>402</code> under Errors.</div>
     <p>Each key belongs to one environment, fixed at creation and visible in its prefix:
     <code>sk_live_…</code> or <code>sk_test_…</code>. Both are handled identically — the
     environment is a label you can use to separate traffic in <code>/v1/usage</code>.</p>
@@ -437,8 +439,8 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
     <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, and
     <code>X-RateLimit-Reset</code> (unix seconds at which the window resets). A
     <code>429</code> also includes <code>Retry-After</code> (seconds). Requests rejected earlier
-    (<code>401</code>, <code>402</code>, <code>403</code>) don't consume budget and carry no
-    rate-limit headers.</p>
+    (<code>401</code>, <code>403</code>) don't consume budget and carry no
+    rate-limit headers. The monthly quota check follows rate limiting and replay detection.</p>
   </section>
 
   <section id="idempotency">
@@ -477,7 +479,7 @@ export MCP_TOOL_TIMEOUT=300000</code></pre>
       <tr><th>Status</th><th>code</th><th>Meaning</th></tr>
       <tr><td><span class="status s-4xx">400</span></td><td><code>invalid_json</code> / <code>invalid_request</code></td><td>Body was malformed or failed validation, or the <code>Idempotency-Key</code> exceeded 255 characters.</td></tr>
       <tr><td><span class="status s-401">401</span></td><td><code>unauthorized</code></td><td>Missing, malformed, revoked, or expired key.</td></tr>
-      <tr><td><span class="status s-402">402</span></td><td><code>payment_required</code></td><td>The API requires an active subscription — every plan includes it.</td></tr>
+      <tr><td><span class="status s-402">402</span></td><td><code>quota_exceeded</code></td><td>Free accounts share ${FREE_QUERIES} queries per month across screenings, follow-ups and API/MCP lookups for ${FREE_MONTHS} months from signup. This response means the allowance is spent or the free period has ended. The error carries <code>used</code>, <code>limit</code>, <code>expired</code>, <code>expiresAt</code>, <code>resetsAt</code> and <code>upgradeUrl</code>. The reset follows the monthly signup anniversary and is null when there is no further renewal. Paid plans have no monthly cap.</td></tr>
       <tr><td><span class="status s-403">403</span></td><td><code>forbidden</code></td><td>Key is not scoped for this endpoint.</td></tr>
       <tr><td><span class="status s-4xx">409</span></td><td><code>idempotency_in_progress</code></td><td>A request with this Idempotency-Key is still running.</td></tr>
       <tr><td><span class="status s-4xx">422</span></td><td><code>idempotency_key_reuse</code></td><td>This Idempotency-Key was already used with a different body.</td></tr>

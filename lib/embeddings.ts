@@ -1,5 +1,6 @@
 import { OpenAIEmbeddings } from "@langchain/openai";
 import { cache, TTL } from "./cache";
+import { readSharedVectors, writeSharedVectors } from "./sharedVectors";
 import { sha256Hex } from "./text";
 
 // text-embedding-3-small: 1536 dims, unit-normalized.
@@ -7,6 +8,7 @@ import { sha256Hex } from "./text";
 export const EMBEDDING_MODEL = "text-embedding-3-small";
 export const EMBEDDING_DIMS = 1536;
 const CACHE_VERSION = "v1";
+const EMBEDDING_SPACE = { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS };
 
 let _client: OpenAIEmbeddings | null = null;
 function client(): OpenAIEmbeddings {
@@ -48,32 +50,54 @@ export async function embedQuery(text: string): Promise<Float32Array> {
 // which it cannot settle if it may replay a cached vector rather than ask the
 // API. Keeping it out of the cache also stops 8KB document texts from
 // displacing the query embeddings the cache exists to serve.
+//
+// `shared: true` also looks in, and fills, the Redis copy that every server
+// instance shares. It is off by default and must stay that way: pass it only
+// for published text such as CMS policy titles, never for anything a user
+// typed. `embedQuery` has no such option for the same reason.
 export async function embedMany(
   texts: string[],
-  opts: { useCache?: boolean } = {},
+  opts: { useCache?: boolean; shared?: boolean } = {},
 ): Promise<Float32Array[]> {
   const useCache = opts.useCache ?? true;
+  const shared = useCache && (opts.shared ?? false);
   const out: (Float32Array | null)[] = new Array(texts.length).fill(null);
-  const missIdx: number[] = [];
-  const missTexts: string[] = [];
+  let missIdx: number[] = [];
 
   for (let i = 0; i < texts.length; i++) {
-    const hit = useCache ? cache.get<number[]>(cacheKey(texts[i])) : null;
+    const hit = useCache ? cache.get<ArrayLike<number>>(cacheKey(texts[i])) : null;
     if (hit) {
       out[i] = new Float32Array(hit);
     } else {
       missIdx.push(i);
-      missTexts.push(texts[i]);
     }
   }
 
-  if (missTexts.length > 0) {
+  if (shared && missIdx.length > 0) {
+    const found = await readSharedVectors(
+      EMBEDDING_SPACE,
+      missIdx.map((i) => texts[i]),
+    );
+    missIdx = missIdx.filter((i, j) => {
+      const vec = found[j];
+      if (!vec) return true;
+      cache.set(cacheKey(texts[i]), vec, TTL.VERY_LONG);
+      out[i] = vec;
+      return false;
+    });
+  }
+
+  if (missIdx.length > 0) {
+    const missTexts = missIdx.map((i) => texts[i]);
     const vecs = await client().embedDocuments(missTexts);
     for (let j = 0; j < missTexts.length; j++) {
       const vec = vecs[j];
       if (useCache) cache.set(cacheKey(missTexts[j]), vec, TTL.VERY_LONG);
       out[missIdx[j]] = new Float32Array(vec);
     }
+    // Not awaited: the caller has its vectors, and a failed write only means
+    // the next instance computes them again.
+    if (shared) void writeSharedVectors(EMBEDDING_SPACE, missTexts, vecs);
   }
 
   return out as Float32Array[];

@@ -62,7 +62,7 @@ beforeEach(async () => {
   for (const k of Object.keys(calls)) delete calls[k];
   metered = [];
   server = new McpServer({ name: "test", version: "0.0.0" });
-  registerRetrievalTools(server, { auth, meter: (t) => metered.push(t) });
+  registerRetrievalTools(server, { auth, meter: (t) => metered.push(t), quota: async () => null });
   const [c, s] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "harness", version: "1.0.0" });
   await Promise.all([server.connect(s), client.connect(c)]);
@@ -101,6 +101,67 @@ describe.each(CASES)("%s", (name, args, usageType) => {
     expect(JSON.parse(result.content[0].text)).toEqual({ ok: name });
     expect(calls[name]).toEqual(expect.objectContaining(args));
     expect(metered).toEqual([usageType]);
+  });
+});
+
+describe("de-identifies lookup text before the tool sees it", () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  const TYPED = {
+    query: "MRI lumbar spine for john wayne DOB: 01/02/1970",
+    treatment: "MRI lumbar spine, MRN: 4429301",
+    diagnosis: "low back pain, call 312-555-0142",
+  };
+
+  it.each([
+    "medicare_multi_search",
+    "ncd_coverage_search",
+    "local_lcd_search",
+    "local_coverage_article_search",
+    "commercial_guidelines_search",
+  ])("%s", async (name) => {
+    const args =
+      name === "commercial_guidelines_search"
+        ? { ...TYPED, payer: "Aetna" }
+        : { ...TYPED, state: "Illinois" };
+    const result: any = await client.callTool({ name, arguments: args });
+
+    expect(result.isError).toBeFalsy();
+    const seen = JSON.stringify(calls[name]);
+    expect(seen).not.toMatch(/wayne|1970|4429301|555-0142/i);
+    expect(calls[name]).toEqual(
+      expect.objectContaining({
+        query: expect.stringContaining("MRI lumbar spine for"),
+        treatment: expect.stringContaining("MRI lumbar spine"),
+        diagnosis: "low back pain, call",
+      }),
+    );
+    // Counts only -- the log line must not carry the removed text.
+    expect(warn).toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/wayne|4429301/i);
+  });
+
+  it("medicare_policy_detail keeps the document id and scrubs its hints", async () => {
+    await client.callTool({
+      name: "medicare_policy_detail",
+      arguments: {
+        documentType: "lcd",
+        documentId: "L12345",
+        documentVersion: 3,
+        diagnosis: "john wayne, knee osteoarthritis",
+      },
+    });
+
+    expect(calls.medicare_policy_detail).toEqual(
+      expect.objectContaining({
+        documentId: "L12345",
+        diagnosis: "knee osteoarthritis",
+      }),
+    );
   });
 });
 

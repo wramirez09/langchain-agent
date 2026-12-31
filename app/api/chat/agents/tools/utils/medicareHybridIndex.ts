@@ -29,6 +29,15 @@ function indexCacheKey(namespace: string): string {
   return `cms-hybrid-index:${INDEX_CACHE_VERSION}:${namespace}`;
 }
 
+// `id` carries the document version, so a revised policy counts as a change
+// even when the list keeps its length.
+function sameDocs(a: MedicareDoc[], b: MedicareDoc[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((doc, i) => doc.id === b[i].id && doc.title === b[i].title)
+  );
+}
+
 // Build (or fetch from cache) a hybrid index for the given CMS list.
 // `namespace` should be unique per list scope (e.g. "ncd", "lcd:36",
 // "lca:36"). TTL matches the raw data cache so both invalidate together.
@@ -38,14 +47,17 @@ export async function getOrBuildHybridIndex(
 ): Promise<HybridIndex> {
   const key = indexCacheKey(namespace);
   const cached = cache.get<HybridIndex>(key);
-  if (cached && cached.docs.length === docs.length) return cached;
+  if (cached && sameDocs(cached.docs, docs)) return cached;
 
   const titles = docs.map((d) => `${d.title} ${d.displayId ?? ""}`.trim());
   const bm25 = buildBm25Index(titles);
 
   // Embed all titles in one shot (embedMany handles batching + caching).
+  // These are published CMS titles, so the vectors may be shared across server
+  // instances. Each is looked up by its own title, so a policy CMS adds or
+  // renames simply isn't found and gets embedded.
   const t0 = Date.now();
-  const embeddings = await embedMany(titles);
+  const embeddings = await embedMany(titles, { shared: true });
   console.log(
     `[HybridIndex:${namespace}] Embedded ${docs.length} titles in ${Date.now() - t0}ms`,
   );

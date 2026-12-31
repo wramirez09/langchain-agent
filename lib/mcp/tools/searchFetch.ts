@@ -5,6 +5,7 @@ import { toolError } from "../adapt";
 import type { McpCallContext } from "../context";
 import { truncateForClient } from "../limits";
 import { canUse, resourcesEnabled } from "../policy";
+import { scrubLookupArgs } from "../scrub";
 
 /**
  * `search` and `fetch` — the two-tool contract ChatGPT requires before it will
@@ -165,9 +166,14 @@ function jsonResult(value: object): CallToolResult {
 }
 
 async function runSearch(
-  query: string,
+  rawQuery: string,
   ctx: McpCallContext,
 ): Promise<CallToolResult> {
+  const denied = await ctx.quota("lookup");
+  if (denied) return toolError(denied);
+
+  const { query } = scrubLookupArgs({ query: rawQuery });
+
   const settle = async (run: () => Promise<unknown>) => {
     try {
       return await run();
@@ -336,6 +342,8 @@ export function registerSearchFetchTools(
           return toolError(
             `Unknown id "${id}". Use an id returned by \`search\`.`,
           );
+        const denied = await ctx.quota("lookup");
+        if (denied) return toolError(denied);
         try {
           return doc.kind === "medicare"
             ? await fetchMedicare(doc, id, ctx)

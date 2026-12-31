@@ -7,6 +7,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { llmAgent } from "@/lib/llm";
 import { reportUsage } from "@/lib/usage";
+import { classifyRun } from "@/lib/billing/entitlement";
 import { errorTracker } from "@/lib/error-tracking";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -86,7 +87,7 @@ export const convertVercelMessageToLangChainMessage = (message: any) => {
 export function createAgentTools() {
   return [
     new SerpAPI(),
-    createCommercialGuidelineSearchTool(),
+    createCommercialGuidelineSearchTool({ wholeTopMatch: true }),
     medicareMultiSearchTool,
     new NCDCoverageSearchTool(),
     localLcdSearchTool,
@@ -201,16 +202,26 @@ export async function runAgent(params: RunAgentParams): Promise<Response> {
     },
   };
 
+  // Preserve conversation metadata for reporting. Free queries have already
+  // been reserved at the route or MCP boundary, including follow-ups.
   const meterUsage = () =>
-    void reportUsage({
-      userId: identity.userId,
-      orgId: identity.orgId,
-      apiKeyId: identity.apiKeyId,
-      source: identity.source,
-      environment: identity.environment,
-      usageType: "orchestrator",
-      quantity: 1,
-    }).catch(() => {});
+    void (async () => {
+      const run = await classifyRun(identity.userId, params.messages).catch(
+        () => ({ conversation: null, followup: false }),
+      );
+      await reportUsage({
+        userId: identity.userId,
+        orgId: identity.orgId,
+        apiKeyId: identity.apiKeyId,
+        source: identity.source,
+        environment: identity.environment,
+        usageType: "orchestrator",
+        quantity: 1,
+        metadata: run.conversation
+          ? { conversation: run.conversation, followup: run.followup }
+          : undefined,
+      });
+    })().catch(() => {});
 
   /* ======================================================
      MOBILE — NON-STREAMING (RN SAFE)

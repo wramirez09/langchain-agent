@@ -1,5 +1,6 @@
 "use client";
 
+import { FREE_MONTHS } from "@/lib/billing/freeLimits";
 import React, { useState, useCallback, useEffect, useMemo, useRef, FormEvent } from "react";
 import { useChat } from "ai/react";
 import { toast } from "sonner";
@@ -19,6 +20,8 @@ import { PriorAuthOutputPanel } from "@/components/prior-auth/PriorAuthOutputPan
 import { FollowUpDialog } from "@/components/prior-auth/FollowUpDialog";
 import { useFollowUpGate } from "@/components/prior-auth/useFollowUpGate";
 import { createChatFetchWithRetry } from "@/lib/priorAuth/chatFetchWithRetry";
+import { parseQuotaExceeded } from "@/lib/billing/quotaError";
+import { openBillingPortal } from "@/lib/billing/openBillingPortal";
 import { serializeQuery } from "@/lib/priorAuth/serializeQuery";
 import { latestMissingItems } from "@/lib/priorAuth/reviewItems";
 import { redactOutgoing } from "@/lib/phi/outgoing";
@@ -169,6 +172,26 @@ export function PriorAuthView({
       setIntermediateStepsLoading(false);
       setIsLoading(false);
       setChatIsLoading(false);
+
+      // Free-plan cap (402 from /api/chat/agents). Not an error the user can
+      // retry their way out of: say so plainly and offer the upgrade.
+      const quota = parseQuotaExceeded(error);
+      if (quota) {
+        toast.error(
+          quota.expired
+            ? `Your ${FREE_MONTHS}-month free plan has ended.`
+            : "You’ve used all your free queries this month.",
+          {
+            description: quota.resetsAt
+              ? `Your allowance resets ${new Date(quota.resetsAt).toLocaleString()}. Upgrade to continue now.`
+              : "Upgrade to Pro to keep running queries.",
+            action: { label: "Upgrade", onClick: () => void openBillingPortal() },
+            duration: 15000,
+          },
+        );
+        return;
+      }
+
       try {
         let errorData: any = error;
         if (typeof error === "string") errorData = JSON.parse(error);

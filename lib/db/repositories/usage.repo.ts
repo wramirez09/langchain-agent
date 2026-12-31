@@ -17,29 +17,11 @@ export type UsageLogPayload = {
   source?: "web" | "mobile" | "api"
 }
 
-export type Subscription = {
-  stripe_customer_id: string
-  stripe_subscription_id: string
-  metered_item_id: string | null
-}
-
 export async function insertUsageLog(
   payload: UsageLogPayload,
   client: SupabaseClient = supabaseAdmin,
 ) {
   return client.from("usage_logs").insert(payload)
-}
-
-export async function getSubscriptionByUserId(
-  userId: string,
-): Promise<Subscription | null> {
-  const { data } = await supabaseAdmin
-    .from("subscriptions")
-    .select("stripe_customer_id, stripe_subscription_id, metered_item_id")
-    .eq("user_id", userId)
-    .maybeSingle()
-
-  return (data as Subscription) ?? null
 }
 
 /**
@@ -89,4 +71,5 @@ export async function getUsageSummaryByOrgId(
 // subscription) was removed deliberately. Billing follows the same subject as
 // entitlement — the individual user — so resolving a subscription via the org
 // owner would let a subscribing member's usage meter to someone else's card.
-// Use `getSubscriptionByUserId` and pass org ids for attribution only.
+// Use `getActiveSubscription` (lib/billing/entitlement) and pass org ids for
+// attribution only.

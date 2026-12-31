@@ -76,6 +76,8 @@ export function registerGuidelineResources(server: McpServer, ctx: McpCallContex
       mimeType: "application/json",
     },
     async (uri) => {
+      const denied = await ctx.quota("lookup");
+      if (denied) throw new Error(denied);
       const rows = await guidelineIndex();
       const domains = [...new Set(rows.map((r) => r.domain).filter(Boolean))].sort();
       ctx.meter("mcp_resource");
@@ -122,6 +124,9 @@ export function registerGuidelineResources(server: McpServer, ctx: McpCallContex
       if (typeof corpusId !== "string" || !corpusId) {
         throw new ResourceNotFoundError(uri.href, "Malformed guideline URI.");
       }
+
+      const denied = await ctx.quota("lookup");
+      if (denied) throw new Error(denied);
 
       const { fetchCommercialBodies } = await import("@/lib/priorAuth/review/sourceBodies");
       const bodies = await fetchCommercialBodies([corpusId]);

@@ -25,7 +25,7 @@ Confirm these already exist (the API reuses them):
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_SECRET_KEY` (+ live key),
 `STRIPE_METER_EVENT_NAME`, `STRIPE_WEBHOOK_SECRET`, `OPENAI_API_KEY`, SerpAPI key.
 
-Upstash backs three things, each of which degrades independently if Redis is
+Upstash backs four things, each of which degrades independently if Redis is
 missing or unreachable:
 
 | Layer | Without Redis |
@@ -33,6 +33,7 @@ missing or unreachable:
 | Rate limiting (`lib/rateLimit.ts`) | **Fails open** — no limiting at all. |
 | API-key auth cache (`lib/auth/apiKeyCache.ts`) | Every request pays a Supabase round-trip. Auth stays correct. |
 | Idempotency (`lib/api/idempotency.ts`) | `Idempotency-Key` is ignored; retries re-run and re-bill. |
+| Shared Medicare lists and title vectors (`cmsListCache.ts`, `lib/sharedVectors.ts`) | Each new instance fetches and embeds them itself. Results are the same. |
 
 > Fine for a first smoke test, but set the vars before real traffic — the
 > fail-open rate limiter is the one that leaves you exposed.
@@ -66,27 +67,40 @@ exist, and `usage_logs` must not already have `org_id` / `api_key_id` / `source`
 3. Confirm `subscriptions` still resolve per org (`getSubscriptionByOrgId`).
 4. Then apply to **production**.
 
-## 5. Entitlement — every subscriber gets the API
+## 5. Entitlement — every plan gets the API; free is capped
 
-The pricing model is flat: **an active or trialing subscription grants both the
-API endpoints and the key-management UI.** There is no API add-on, no per-tier
-entitlement, and no environment switch — `userHasApiAccess()` reads exactly one
-thing, `subscriptions.status`.
+Superseded by the free tier (`lib/billing/entitlement.ts`). Every signed-up
+user may call the API and hold keys. What varies is the plan:
 
-Consequences to verify before launch:
+- **paid** — a `subscriptions` row in `active`, `trialing` or `past_due`
+  (past_due keeps access while Stripe retries the card). Unlimited; metered.
+- **comp** — a `plan_overrides` row (admin-created accounts). Unlimited; never
+  metered.
+- **free** — all other accounts, including canceled subscribers. Each user gets
+  five queries per month for two consecutive months from account creation.
+  Screenings, follow-ups, chat and MCP lookups use one shared balance.
+  The UTC signup anniversary anchors each reset. Shorter months use their
+  last day. The second period has no further reset.
 
-- A user with **no** `subscriptions` row, or one that isn't `active`/`trialing`,
-  gets **402** from `/api/v1/*` and cannot create keys at `/agents/api-keys`
-  (the page still renders with an upgrade prompt).
-- A lapsed subscription revokes access on the next request; existing keys stay
-  in the DB and start working again when the subscription is restored.
-- `subscriptions.api_access` and `.tier` are still written by the Stripe webhook
-  from plan metadata, but **nothing reads them for entitlement**. Leave them or
-  drop them; just don't reintroduce them as a gate.
+Apply `supabase/migrations/20261222120000_two_month_free_plan.sql` before deploying
+the app. It requires `20261221120000_free_query_quota.sql` and preserves all usage.
+Free access ends two months after the original signup for existing accounts too.
+Do not rerun the original free-tier backfill. It would grant comp
+access to newer free accounts. The old quota environment variables are unused.
+
+The service-role RPC `free_query_quota` reserves one slot per accepted request
+after validation and idempotency replay checks, before starting work. Requests
+that have started still count if interrupted. On first use in a period, existing
+usage logs in that period count toward the cap. Reading the balance never spends
+a slot. A denied query returns HTTP 402 or an MCP tool error. If the plan or
+quota cannot be verified, query execution stops. Upgrades remain available.
+
+`subscriptions.api_access` and `.tier` are still written by the Stripe webhook
+from plan metadata, but **nothing reads them for entitlement**.
 
 **Billing follows the same subject as entitlement.** `reportUsage()` meters to
 `userId`'s own subscription — for the public API that's the key's `created_by`,
-exactly who `userHasApiAccess()` gated. `orgId` is recorded on `usage_logs` for
+exactly who `getEntitlement()` gates, through the same `getActiveSubscription()` query — so a user is metered if and only if they are on the paid plan. `orgId` is recorded on `usage_logs` for
 per-org rollups but never selects the customer. This matters for orgs with
 members: previously the meter resolved via the org *owner*, so a subscribing
 member passed the gate while their usage billed someone else (or nobody).

@@ -1,5 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 
+import type { QuotaKind } from "@/lib/billing/entitlement";
+
 import type { McpAuthContext } from "./auth";
 
 /**
@@ -13,6 +15,13 @@ import type { McpAuthContext } from "./auth";
 export type McpCallContext = {
   auth: McpAuthContext;
   meter: (usageType: string) => void;
+  /**
+   * Free-plan gate for one call. Resolves to null when the call may proceed,
+   * or to a message for a tool error when this month's quota is spent. Checked
+   * per call rather than at the route so `tools/list`, `whoami` and `usage`
+   * keep working for a capped user.
+   */
+  quota: (kind: QuotaKind) => Promise<string | null>;
 };
 
 /** Usage types billed by this surface. Keep in sync with `usage.repo`'s `mcp` bucket. */
@@ -39,6 +48,12 @@ export function buildCallContext(auth: McpAuthContext): McpCallContext {
           )
           .catch(() => undefined),
       );
+    },
+    quota: async () => {
+      if (auth.plan && auth.plan !== "free") return null;
+      const { consumeQuery, quotaExceededMessage } = await import("@/lib/billing/entitlement");
+      const q = await consumeQuery(auth.createdBy, auth.plan);
+      return q.allowed ? null : quotaExceededMessage(q);
     },
   };
 }
