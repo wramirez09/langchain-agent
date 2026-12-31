@@ -1,5 +1,6 @@
 import { StructuredTool } from "@langchain/core/tools";
 import { cache, TTL } from "@/lib/cache";
+import { getCmsList, putCmsList } from "./utils/cmsListCache";
 import {
   MedicareSearchInputSchema,
   MedicareSearchInput,
@@ -19,7 +20,7 @@ const CMS_LOCAL_LCDS_API_URL =
 
 async function fetchLcdList(stateId: number): Promise<any> {
   const rawCacheKey = `cms-lcd-raw-data:${stateId}`;
-  const cached = cache.get<any>(rawCacheKey);
+  const cached = await getCmsList(rawCacheKey);
   if (cached) {
     console.log(`[LocalLcdSearchTool] Raw data cache hit (${cached.data?.length ?? 0} records)`);
     return cached;
@@ -35,7 +36,7 @@ async function fetchLcdList(stateId: number): Promise<any> {
     console.log(`[LocalLcdSearchTool] CMS fetch: ${Date.now() - fetchStart}ms`);
     if (!response.ok) throw new Error(`Failed to fetch LCDs: ${response.status} ${response.statusText}`);
     const data = await response.json();
-    cache.set(rawCacheKey, data, TTL.LONG);
+    void putCmsList(rawCacheKey, data);
     return data;
   } finally {
     clearTimeout(timeout);

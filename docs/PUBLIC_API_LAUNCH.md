@@ -25,7 +25,7 @@ Confirm these already exist (the API reuses them):
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_SECRET_KEY` (+ live key),
 `STRIPE_METER_EVENT_NAME`, `STRIPE_WEBHOOK_SECRET`, `OPENAI_API_KEY`, SerpAPI key.
 
-Upstash backs three things, each of which degrades independently if Redis is
+Upstash backs four things, each of which degrades independently if Redis is
 missing or unreachable:
 
 | Layer | Without Redis |
@@ -33,6 +33,7 @@ missing or unreachable:
 | Rate limiting (`lib/rateLimit.ts`) | **Fails open** — no limiting at all. |
 | API-key auth cache (`lib/auth/apiKeyCache.ts`) | Every request pays a Supabase round-trip. Auth stays correct. |
 | Idempotency (`lib/api/idempotency.ts`) | `Idempotency-Key` is ignored; retries re-run and re-bill. |
+| Shared Medicare lists and title vectors (`cmsListCache.ts`, `lib/sharedVectors.ts`) | Each new instance fetches and embeds them itself. Results are the same. |
 
 > Fine for a first smoke test, but set the vars before real traffic — the
 > fail-open rate limiter is the one that leaves you exposed.

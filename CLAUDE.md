@@ -270,7 +270,10 @@ Five that fail quietly and are worth knowing:
 - `UPSTASH_REDIS_REST_URL` / `_TOKEN` — unset means the rate limiter fails
   OPEN, the API-key cache is bypassed, and `Idempotency-Key` is ignored. On the
   MCP surface it also disables the derived idempotency key, so a client that
-  times out on a screening retries into a second billed run.
+  times out on a screening retries into a second billed run. The Medicare
+  lists and title vectors are then rebuilt by every new instance instead of
+  shared. Only published CMS text may go in that shared copy
+  (`embedMany(…, { shared: true })`), never anything a user typed.
 - `MCP_EXPOSE_GUIDELINE_RESOURCES` — `true` publishes full commercial-payer
   guideline bodies as MCP resources. Default off; reported by `/api/debug` as
   `flags.mcpGuidelineResources` (a sibling of `checks`, deliberately — a
