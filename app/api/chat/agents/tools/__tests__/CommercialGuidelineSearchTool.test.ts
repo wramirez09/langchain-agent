@@ -1,3 +1,6 @@
+import fs from 'fs'
+import path from 'path'
+
 import { CommercialGuidelineSearchTool } from '../CommercialGuidelineSearchTool'
 import { cache } from '@/lib/cache'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
@@ -112,6 +115,84 @@ describe('CommercialGuidelineSearchTool', () => {
 
     expect(match.excerpt).toContain('at least 6 weeks within the last 6 months')
     expect(match.excerpt).toContain('Lumbar MRI overview.')
+  })
+
+  // The real corpus document, and the request that exposed the problem. At 17k
+  // characters it was over the excerpt cap, and this request lost the whole
+  // conservative-care section: the 6 weeks, the pain score and the ADL limits.
+  describe('wholeTopMatch', () => {
+    const laminectomy = fs
+      .readFileSync(
+        path.join(process.cwd(), 'app/api/data/muscle/cervical-laminectomy.md'),
+        'utf8',
+      )
+      .replace(/\r\n/g, '\n')
+      .replace(/^---\n[\s\S]*?\n---\n/, '')
+      .trim()
+    const request = {
+      query: 'cervical laminectomy',
+      treatment: 'cervical laminectomy',
+      diagnosis: 'cervical spinal stenosis with myelopathy',
+    }
+    const CRITERIA = [
+      "structured course of conservative management of at least 6 weeks' duration",
+      'Pain and functional thresholds: significant pain generally means at least 3/10, with associated functional impairment affecting at least 2 ADLs/IADLs',
+    ]
+    const rows = () => [
+      baseRow({ id: 'muscle-cervical-laminectomy', body: laminectomy }),
+      ...Array.from({ length: 7 }, (_, i) =>
+        baseRow({ id: `other-${i}`, score: 0.5, body: laminectomy }),
+      ),
+    ]
+    const search = async (t: CommercialGuidelineSearchTool) => {
+      mockedRpc.mockResolvedValue({ data: rows(), error: null } as any)
+      const raw = await t.invoke(request as any)
+      return { raw, top: JSON.parse(raw).topMatches as any[] }
+    }
+
+    it('delivers every criterion of the top-ranked policy', async () => {
+      const { raw, top } = await search(
+        new CommercialGuidelineSearchTool({ wholeTopMatch: true }),
+      )
+
+      expect(top[0].excerpt).toBe(laminectomy)
+      for (const c of CRITERIA) expect(top[0].excerpt).toContain(c)
+      // Only the top match is whole, and the total stays bounded.
+      expect(top[1].excerpt.length).toBeLessThanOrEqual(12_001)
+      // The small allowance is the `truncated` note added after fitting.
+      expect(raw.length).toBeLessThanOrEqual(60_500)
+    })
+
+    it('stays off by default, so MCP clients still get excerpts', async () => {
+      const { top } = await search(new CommercialGuidelineSearchTool())
+
+      expect(top[0].excerpt.length).toBeLessThanOrEqual(12_001)
+      for (const c of CRITERIA) expect(top[0].excerpt).not.toContain(c)
+    })
+
+    it('does not serve one mode from the cache of the other', async () => {
+      const excerpted = await search(new CommercialGuidelineSearchTool())
+      const whole = await search(
+        new CommercialGuidelineSearchTool({ wholeTopMatch: true }),
+      )
+
+      expect(mockedRpc).toHaveBeenCalledTimes(2)
+      expect(whole.top[0].excerpt.length).toBeGreaterThan(
+        excerpted.top[0].excerpt.length,
+      )
+    })
+
+    it('still excerpts a top match too long to pass whole', async () => {
+      mockedRpc.mockResolvedValue({
+        data: [baseRow({ body: `${laminectomy}\n\n`.repeat(3) })],
+        error: null,
+      } as any)
+      const raw = await new CommercialGuidelineSearchTool({
+        wholeTopMatch: true,
+      }).invoke(request as any)
+
+      expect(JSON.parse(raw).topMatches[0].excerpt.length).toBeLessThanOrEqual(12_001)
+    })
   })
 
   it('splits results into top and related matches by maxResults', async () => {

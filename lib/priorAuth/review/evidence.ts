@@ -43,12 +43,13 @@ export interface EvidenceSource {
    * Full source text, re-fetched from the corpus rather than taken from the
    * tool output.
    *
-   * The agent is handed a relevance-selected *excerpt* — capped at 12k
-   * characters against bodies that run past 17k, and trimmed further when the
-   * tool output exceeds its budget. Checking quoted text against that excerpt
-   * would report "not in the source" for material that is in the source and
-   * merely outside the window, which is the false accusation this whole module
-   * is built to avoid. Absent when the fetch did not run or did not find it.
+   * The agent is handed the top match whole only when it is short enough; the
+   * rest are relevance-selected *excerpts* capped at 12k characters, trimmed
+   * further when the tool output exceeds its budget. Checking quoted text
+   * against an excerpt would report "not in the source" for material that is
+   * in the source and merely outside the window, which is the false accusation
+   * this whole module is built to avoid. Absent when the fetch did not run or
+   * did not find it.
    */
   body?: string
 }

@@ -87,7 +87,7 @@ export const convertVercelMessageToLangChainMessage = (message: any) => {
 export function createAgentTools() {
   return [
     new SerpAPI(),
-    createCommercialGuidelineSearchTool(),
+    createCommercialGuidelineSearchTool({ wholeTopMatch: true }),
     medicareMultiSearchTool,
     new NCDCoverageSearchTool(),
     localLcdSearchTool,
